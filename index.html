@@ -40,6 +40,7 @@ h2{font-size:16px;margin:4px 0 10px}.lock{max-width:340px;margin:12vh auto;text-
 .actions b{display:block;font-size:22px;margin-bottom:2px}.actions i{position:absolute;top:4px;right:8px;background:var(--r);color:#fff;border-radius:9px;font-size:10px;padding:1px 6px;font-style:normal}
 .tuiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.tuile{background:#fff;border-radius:14px;padding:12px;box-shadow:0 1px 3px #0001}
 .ti{font-size:20px}.tv{font-size:19px;font-weight:700;margin:2px 0}.pl{display:flex;justify-content:space-between;margin:8px 0 4px;font-size:14px}
+.chips{display:flex;gap:6px;overflow-x:auto;margin:8px 0}.chips button{flex:0 0 auto;border:1px solid var(--v);background:#fff;color:var(--v);border-radius:16px;padding:6px 11px;font-size:13px}
 .secret{filter:blur(5px)}.secret:active{filter:none}
 </style>
 </head>
@@ -134,6 +135,18 @@ const IA = {
     const rythme = var30.reduce((s, p) => s + p.montant, 0) / 30;
     return {deb, fin, nj, dispo, parJour: dispo / nj, rythme, finPrevue: dispo - rythme * nj, avenir, fixe};
   },
+  estimation() {
+    const [deb, fin] = this.periode(), d0 = fin, d1 = new Date(fin.getFullYear(), fin.getMonth() + 1, fin.getDate(), 12);
+    const lignes = [];
+    D.ordres.forEach(o => { if ((!o.debut || o.debut < iso(d1)) && !/ores|gaz|elec/i.test(norm(o.nom))) lignes.push(["Prélèvement", o.nom, +o.montant]); });
+    const nj = jours(d0, d1);
+    for (const k of ["gaz", "elec"]) lignes.push(["Énergie", `Recharges ${k === "gaz" ? "gaz" : "électricité"} (${eur(D.energie[k].par_jour)}/j)`, Math.round(D.energie[k].par_jour * nj)]);
+    // abonnements récurrents repérés (même marchand vu sur 2 mois différents)
+    const vus = {}; D.paiements.filter(p => p.montant > 0 && ["Abonnements", "Santé"].includes(p.cat)).forEach(p => { const k = marchand(p.sujet); (vus[k] ??= {}); vus[k][p.date.slice(0, 7)] = (vus[k][p.date.slice(0, 7)] || 0) + p.montant; });
+    for (const [k, m] of Object.entries(vus)) { const v = Object.values(m); if (v.length >= 2 || /paypal|netflix|spotify|base/.test(k)) lignes.push(["Abonnement", k, Math.round(v.reduce((a, b) => a + b, 0) / v.length * 100) / 100]); }
+    const fixe = lignes.filter(l => l[0] !== "Vie courante").reduce((s, l) => s + l[2], 0), total = lignes.reduce((s, l) => s + l[2], 0);
+    return {deb: d0, fin: d1, lignes, fixe, total, revenu: +D.revenu || 0, solde: (+D.revenu || 0) - total};
+  },
   alertes() {
     const al = [], t = auj(), pv = this.prevision(), ops = this.depenses(new Date(+t - 45 * 864e5));
     ops.forEach((a, i) => ops.slice(i + 1).forEach(b => {
@@ -161,6 +174,7 @@ const IA = {
   },
   comprendre(question) {
     const q = norm(question), m = q.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:e|eur|euros?|€)?\b/); if (!m) return null;
+    if (/\?|^(je peux|puis-je|est-ce|combien|quand|pourquoi)/.test(q.trim()) || /je peux|puis-je/.test(q)) return null;
     const mt = parseFloat(m[1].replace(",", ".")), k = /gaz/.test(q) ? "gaz" : /elec|courant/.test(q) ? "elec" : null;
     if (k && /solde|reste|compteur|affiche|il y a/.test(q)) return {t: "solde", k, mt};
     if (k) return {t: "recharge", k, mt};
@@ -168,7 +182,7 @@ const IA = {
       const apres = q.slice(m.index + m[0].length) + " ";
       const c = apres.match(/(?:chez|a|au|a la|pour|en|de)\s+([a-z0-9' ]{2,30}?)\s+(?:pour|ce|hier|aujourd|ce matin|tout|$)/) || q.match(/(?:chez|au|a la)\s+([a-z0-9' ]{2,30}?)\s+\d/);
       let lib = c ? c[1].trim() : ""; if (/^(courses?|tabac|essence|plein)$/.test(lib) || !lib) { const c2 = q.match(/(?:chez|au|a la)\s+([a-z0-9']{2,20})/); lib = c2 ? c2[1] : (lib || (/plein|essence/.test(q) ? "Carburant" : /course/.test(q) ? "Courses" : "Dépense")); }
-      return {t: "depense", lib: lib.replace(/\b\w/g, x => x.toUpperCase()), mt, hier: /hier/.test(q), cat: /course/.test(q) ? "Courses" : /plein|essence|diesel/.test(q) ? "Carburant" : null};
+      return {t: "depense", lib: lib.charAt(0).toUpperCase() + lib.slice(1), mt, hier: /hier/.test(q), cat: /course/.test(q) ? "Courses" : /plein|essence|diesel/.test(q) ? "Carburant" : null};
     }
     return null;
   },
@@ -188,6 +202,22 @@ const IA = {
   },
   repondre(question) {
     const q = norm(question), pv = this.prevision();
+    if (/mois prochain|mois suivant|prochain mois|facture|estim|prevoir|janvier|fevrier/.test(q)) {
+      const e = this.estimation(), par = {};
+      e.lignes.forEach(l => (par[l[0]] ??= []).push(l));
+      return `Estimation du ${e.deb.toLocaleDateString("fr-BE")} au ${e.fin.toLocaleDateString("fr-BE")} :\n` +
+        Object.entries(par).map(([g, l]) => `\n${g} : ${eur(l.reduce((s, x) => s + x[2], 0))}\n` + l.map(x => `  • ${x[1]} : ${eur(x[2])}`).join("\n")).join("\n") +
+        `\n\nTotal des factures : ${eur(e.total)}\nRevenu : ${eur(e.revenu)} → ${e.solde >= 0 ? "il resterait" : "il manquerait"} ${eur(Math.abs(e.solde))}.`;
+    }
+    const achat = q.match(/(?:acheter|achat|payer|depenser)\D*(\d+(?:[.,]\d+)?)|(\d+(?:[.,]\d+)?)\s*(?:e|€|euros?)\b.*\?/);
+    if (/(je peux|puis-je|est-ce que je peux|possible)/.test(q) && achat) {
+      const m = parseFloat((achat[1] || achat[2]).replace(",", ".")), apres = pv.dispo - m, pj = apres / pv.nj;
+      return apres < 0 ? `❌ Non : il te manquerait ${eur(-apres)} avant le ${pv.fin.toLocaleDateString("fr-BE")}.` :
+        pj < pv.rythme ? `⚠️ Possible, mais il ne resterait que ${eur(pj)}/jour (tu dépenses ${eur(pv.rythme)}/jour en moyenne). Mieux vaut attendre le ${pv.fin.toLocaleDateString("fr-BE")}.` :
+        `✅ Oui : il te resterait ${eur(apres)}, soit ${eur(pj)}/jour.`;
+    }
+    if (/gaz|elec|compteur|energie/.test(q)) return ["gaz", "elec"].map(k => { const e = D.energie[k], j = e.solde / Math.max(e.par_jour, .01); return `${k === "gaz" ? "🔥 Gaz" : "⚡ Élec"} : ${eur(e.solde)} → ≈ ${Math.max(0, Math.floor(j))} jour(s) à ${eur(e.par_jour)}/j. Pour tenir jusqu'au ${pv.fin.toLocaleDateString("fr-BE")} : recharger ~${Math.max(0, Math.ceil(e.par_jour * pv.nj - e.solde))} €.`; }).join("\n");
+    if (/moyenne|habitude|par semaine|par mois/.test(q)) { const o = this.depenses(new Date(+auj() - 30 * 864e5)), t = o.reduce((s, p) => s + p.montant, 0); return `Sur 30 jours : ${eur(t)} dépensés (${eur(t / 30)}/jour, ${eur(t / 30 * 7)}/semaine), tout compris.`; }
     if (/peux.*depenser|reste|dispo|par jour|tenir/.test(q)) return `Jusqu'au ${pv.fin.toLocaleDateString("fr-BE")} (${pv.nj} j) : ${eur(pv.dispo)} après prélèvements (${eur(pv.fixe)}).\nSoit ${eur(pv.parJour)} par jour. À ton rythme (${eur(pv.rythme)}/j), tu finirais à ${Math.round(pv.finPrevue)} €.`;
     if (/prelev|ordre|a venir|prochain/.test(q)) return pv.avenir.length ? "Prélèvements à venir :\n" + pv.avenir.map(([d, o]) => `• ${d.toLocaleDateString("fr-BE")} : ${o.nom} — ${eur(+o.montant)}`).join("\n") : "Aucun prélèvement avant le prochain revenu.";
     if (/dette|huissier|rembours/.test(q)) return `Total : ${eur(D.dettes.reduce((s, x) => s + +x.montant, 0))}\n` + this.finDettes().map(([x, t]) => `• ${x.creancier} : ${eur(+x.montant)} → ${t}`).join("\n");
@@ -209,6 +239,9 @@ const IA = {
       if (cat && D.limites[cat]) r += `\nPlafond ${eur(D.limites[cat])} → reste ${eur(D.limites[cat] - s)}.`;
       return r;
     }
+    const mots = q.split(/\s+/).filter(w => w.length > 3);
+    const trouve = D.paiements.filter(p => mots.some(w => norm(p.sujet).includes(w)));
+    if (trouve.length) { const t = trouve.filter(p => p.montant > 0).reduce((s, p) => s + p.montant, 0); return `J'ai trouvé ${trouve.length} opération(s) liée(s) à « ${question} » : ${eur(t)} au total.\nDernière : ${trouve.at(-1).sujet} ${eur(Math.abs(trouve.at(-1).montant))} le ${trouve.at(-1).date}.`; }
     return "Exemples :\n• j'ai rechargé 20 € de gaz\n• j'ai payé 12,50 € chez Lidl\n• solde élec 45\n• combien je peux dépenser par jour ?\n• combien en tabac ce mois ?\n• prélèvements à venir • mes dettes • alertes • conseil";
   }
 };
@@ -242,7 +275,7 @@ const ECRANS = {
     const jg = Math.max(0, Math.floor(g.solde / Math.max(g.par_jour, .01))), je = Math.max(0, Math.floor(e.solde / Math.max(e.par_jour, .01)));
     const dettes = D.dettes.reduce((s, x) => s + +x.montant, 0), nbMails = (D.mails_a_valider || []).length;
     const graves = al.filter(x => x[2]), autres = al.filter(x => !x[2]);
-    const tuile = (ico, titre, val, sous, onglet, rouge) => `<div class="tuile" onclick="ONGLET='${onglet}';rendre()"><div class="ti">${ico}</div><div class="small">${titre}</div><div class="tv ${rouge ? "neg" : ""}">${val}</div><div class="small">${sous}</div></div>`;
+    const tuile = (ico, titre, val, sous, onglet, rouge) => `<div class="tuile" onclick="${onglet === "estim" ? "ONGLET='ia';rendre();$('#q').value='Factures du mois prochain';demander()" : `ONGLET='${onglet}';rendre()`}"><div class="ti">${ico}</div><div class="small">${titre}</div><div class="tv ${rouge ? "neg" : ""}">${val}</div><div class="small">${sous}</div></div>`;
     $("#m").innerHTML = `
       <div class="hero ${pv.finPrevue < 0 ? "rouge" : ""}">
         <div class="hs">${salut} ${esc(D.profil.prenom || "")} 👋</div>
@@ -262,6 +295,7 @@ const ECRANS = {
         ${tuile("📅", "Prochain prélèvement", prochain ? eur(+prochain[1].montant) : "—", prochain ? `${esc(prochain[1].nom).slice(0, 22)} • ${prochain[0].toLocaleDateString("fr-BE", {day: "numeric", month: "short"})}` : "rien avant le revenu", "depenses")}
         ${tuile("🔥", "Gaz", eur(g.solde), `≈ ${jg} jour(s)`, "energie", jg < 3)}
         ${tuile("⚡", "Électricité", eur(e.solde), `≈ ${je} jour(s)`, "energie", je < 3)}
+        ${(() => { const es = IA.estimation(); return tuile("🗓️", "Factures mois prochain", eur(es.total), es.solde >= 0 ? `reste ~${Math.round(es.solde)} €` : `manque ~${Math.round(-es.solde)} €`, "estim", es.solde < 0); })()}
         ${tuile("📉", "Dettes", eur(dettes), `${D.dettes.length} dossiers`, "dettes")}
         ${tuile("🐷", "Épargne", eur(D.epargne.reduce((s, x) => s + +x.solde, 0)), `${D.epargne.length} compte(s)`, "epargne")}
       </div>
@@ -272,6 +306,7 @@ const ECRANS = {
   },
   ia() {
     $("#m").innerHTML = `<div class="card"><div id="chat" class="chat">${(D.chat || []).slice(-30).map(m => `<div class="${m[0]}">${esc(m[1])}</div>`).join("") || '<div class="a">' + esc(IA.repondre("?")) + "</div>"}</div>
+      <div class="chips">${["Factures du mois prochain", "Je peux dépenser combien ?", "Je peux acheter un truc à 40 € ?", "Gaz et élec", "Prélèvements à venir", "Mes dettes", "Conseil", "Alertes"].map(c => `<button onclick="$('#q').value=this.textContent;demander()">${c}</button>`).join("")}</div>
       <div class="row"><input id="q" placeholder="Écris ou parle…" onkeydown="if(event.key==='Enter')demander()"><button class="btn" style="width:auto" onclick="demander()">➤</button></div></div>`;
     $("#chat").scrollTop = 1e9;
   },
