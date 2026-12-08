@@ -66,7 +66,42 @@ async function dechiffrer(x, cle) {
 async function sauver() {
   const sel = localStorage.bm_sel;
   localStorage.bm_data = JSON.stringify(await chiffrer(D, CLE));
+  clearTimeout(minSync); minSync = setTimeout(() => synchro(), 4000);
 }
+/* ================= Synchronisation PC <-> téléphone (via mon script Google, chiffrée) ================= */
+const CLES_SYNC = ["profil", "revenu", "jour_revenu", "ordres", "dettes", "limites", "energie", "epargne", "corrections", "telephones", "liens_perso"];
+let CLE_SYNC = null, minSync = null, enSync = false;
+const hsh = v => { const s = JSON.stringify(v ?? null); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return String(h); };
+function versDoc() {
+  const doc = {}; CLES_SYNC.forEach(k => doc[k] = D[k]);
+  doc.energie = {gaz: D.energie.gaz, elec: D.energie.elec}; doc.paiements = D.paiements; doc.supprimes = D.supprimes || []; return doc;
+}
+async function synchro(silence = true) {
+  if (!CLE_SYNC || !D?.gmail?.url || enSync) return; enSync = true;
+  try {
+    const r = await (await fetch(`${D.gmail.url}?t=${encodeURIComponent(D.gmail.token)}&a=sync`)).json();
+    if (r.erreur) throw r.erreur;
+    const distant = r.blob ? await dechiffrer(r.blob, CLE_SYNC) : null;
+    const et = D.sync ??= {majk: {}, hash: {}}, loc = versDoc(), now = Date.now(), premiere = !Object.keys(et.hash).length && distant;
+    CLES_SYNC.forEach(k => { if (!premiere && hsh(loc[k]) !== et.hash[k]) et.majk[k] = now; });
+    if (distant) {
+      const dm = distant.majk || {};
+      CLES_SYNC.forEach(k => { if (k in distant && (dm[k] || 0) > (et.majk[k] || 0)) {
+        if (k === "energie") { for (const s of ["gaz", "elec"]) if (distant.energie?.[s]) Object.assign(D.energie[s], distant.energie[s]); }
+        else D[k] = distant[k];
+        et.majk[k] = dm[k]; } });
+      const sup = new Set([...(D.supprimes || []), ...(distant.supprimes || [])]); D.supprimes = [...sup];
+      const connus = new Set(D.paiements.map(p => p.id));
+      (distant.paiements || []).forEach(p => { if (!connus.has(p.id)) D.paiements.push(p); });
+      D.paiements = D.paiements.filter(p => !sup.has(p.id));
+    }
+    const doc = versDoc(); et.hash = Object.fromEntries(CLES_SYNC.map(k => [k, hsh(doc[k])])); doc.majk = et.majk;
+    await fetch(D.gmail.url, {method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.stringify({t: D.gmail.token, blob: await chiffrer(doc, CLE_SYNC)})});
+    D.sync_le = new Date().toISOString(); localStorage.bm_data = JSON.stringify(await chiffrer(D, CLE));
+    if (!silence) alert("Synchronisé ✅"); if (CLE && !document.querySelector("input:focus")) rendre();
+  } catch (e) { if (!silence) alert("Synchro impossible : " + e); } finally { enSync = false; }
+}
+const preparerSync = async pin => { if (D?.gmail?.token) CLE_SYNC = await deriver(pin, enc.encode(D.gmail.token)); };
 let minuteur; const verrouAuto = () => { clearTimeout(minuteur); minuteur = setTimeout(() => { CLE = null; D = null; ecranPin(); }, 5 * 60000); };
 ["click", "keydown", "touchstart"].forEach(e => addEventListener(e, () => CLE && verrouAuto()));
 document.addEventListener("visibilitychange", () => { if (document.hidden && CLE) { CLE = null; D = null; ecranPin(); } });
@@ -474,6 +509,8 @@ function formProfil(premier) {
       <button class="btn btn2" onclick="D.gmail={...(D.gmail||{}),url:$('#gurl').value.trim()};fin().then(()=>lireMails())">Enregistrer et lire mes mails</button>
       <button class="btn btn2" onclick="exporter()">📤 Exporter une sauvegarde chiffrée</button>
       <label>Importer une sauvegarde ou le fichier budget_data.json du PC</label><input type="file" accept=".json,.bmalin" onchange="importer(this.files[0])">
+      <button class="btn btn2" onclick="synchro(false)">🔄 Synchroniser avec le PC maintenant</button>
+      <div class="small">${D.sync_le ? "Dernière synchro : " + new Date(D.sync_le).toLocaleString("fr-BE") : "Pas encore synchronisé"}</div>
       <button class="btn btn2" onclick="config(0)">⚙️ Refaire la configuration (paiements, dettes, énergie, plafonds)</button>
       <button class="btn btn2" onclick="changerPin()">Changer le code</button>
       <div class="small" style="margin:10px 0">🔒 Confidentialité : toutes tes données restent sur ce téléphone, chiffrées avec ton code. Budget Malin n'a aucun serveur et ne voit rien. Si tu effaces l'appli ou oublies ton code, les données sont perdues : pense à exporter une sauvegarde.</div>
@@ -531,7 +568,7 @@ window.demander = async () => {
 };
 window.ajoutDep = async () => { const l = $("#dl").value.trim(), m = +$("#dm").value; if (!l || !m) return; IA.entrainer(); D.paiements.push({id: "m" + Date.now(), date: $("#dd").value, sujet: l, montant: m, cat: $("#dc").value || IA.categorie(l), src: "manuel"}); fin(); };
 window.corriger = (id, c) => { const p = D.paiements.find(x => x.id === id); D.corrections[marchand(p.sujet)] = c; D.paiements.forEach(x => marchand(x.sujet) === marchand(p.sujet) && x.montant > 0 && (x.cat = c)); fin(); };
-window.suppr = id => { if (confirm("Supprimer ?")) { D.paiements = D.paiements.filter(x => x.id !== id); fin(); } };
+window.suppr = id => { if (confirm("Supprimer ?")) { D.paiements = D.paiements.filter(x => x.id !== id); (D.supprimes ??= []).push(id); fin(); } };
 window.exporter = async () => {
   const blob = new Blob([JSON.stringify({sel: localStorage.bm_sel, data: JSON.parse(localStorage.bm_data)})], {type: "application/json"});
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `budget-malin-${iso(auj())}.bmalin`; a.click();
@@ -548,7 +585,7 @@ window.importer = async f => {
     if (j.profil) Object.assign(D.profil, j.profil); if (j.gmail) D.gmail = j.gmail;
   } else if (j.profil) { Object.assign(D.profil, j.profil); D.revenu = j.revenu || D.revenu; D.jour_revenu = j.jour_revenu || D.jour_revenu; }
   else return alert("Fichier non reconnu");
-  if (D.ordres.length) D.configure = true; await sauver(); alert("Import terminé ✅"); rendre();
+  if (D.ordres.length) D.configure = true; if (!CLE_SYNC && D.gmail?.token) { const p = prompt("Ton code de l'appli (pour activer la synchro avec le PC)"); if (p) await preparerSync(p); } await sauver(); alert("Import terminé ✅"); rendre();
 };
 window.changerPin = async () => { const p = prompt("Nouveau code (6 chiffres min.)"); if (!p || p.length < 6) return; const sel = crypto.getRandomValues(new Uint8Array(16)); localStorage.bm_sel = b64(sel); CLE = await deriver(p, sel); await sauver(); alert("Code changé ✅"); };
 
@@ -595,6 +632,7 @@ window.ouvrir = async () => {
     const cle = await deriver(pin, unb64(localStorage.bm_sel)); D = await dechiffrer(JSON.parse(localStorage.bm_data), cle); CLE = cle;
     D = {...NOUVEAU(), ...D}; localStorage.bm_essais = 0; verrouAuto();
     D.paiements.forEach(p => { if (p.cat === "Abonnements" && /paypal|ebay/i.test(p.sujet)) p.cat = "Achats en ligne"; });
+    await preparerSync(pin); synchro();
     D.profil.prenom ? rendre() : formProfil(true);
     if (D.gmail?.url && (!D.mails_lus || Date.now() - new Date(D.mails_lus) > 3600e3)) lireMails(true);
   } catch {
@@ -607,6 +645,7 @@ let INSTALL = null;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); INSTALL = e; const b = document.getElementById("inst"); if (b) b.style.display = "block"; });
 window.installer = async () => { if (INSTALL) { INSTALL.prompt(); INSTALL = null; } else alert(/iphone|ipad/i.test(navigator.userAgent) ? "Dans Safari : bouton Partager (carré avec flèche) → « Sur l'écran d'accueil »." : "Dans Chrome : menu ⋮ en haut à droite → « Ajouter à l'écran d'accueil » ou « Installer l'application ». Si tu as ouvert le lien depuis Gmail/Messenger, ouvre-le d'abord dans Chrome."); };
 const DEJA_INSTALLE = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+setInterval(() => CLE && synchro(), 120000);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 ecranPin();
 </script>
