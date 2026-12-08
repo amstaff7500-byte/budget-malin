@@ -49,6 +49,12 @@ h2{font-size:16px;margin:2px 0 12px;font-weight:650}
 .secret{filter:blur(5px)}.secret:active{filter:none}
 .brief{font-size:15px;line-height:1.5}.brief b{color:var(--v)}
 .cols{display:grid;gap:14px}
+/* ---- thèmes au choix ---- */
+body.t-classique{--nv:#1f8a5b;--v:#1f8a5b;--f:#f6f8f7}
+body.t-classique .hero{background:linear-gradient(135deg,#1f8a5b,#2bb673)}body.t-classique .hb{color:#fff}
+body.t-sombre{--f:#0f171d;--t:#e6edf2;--g:#9aabb6;--bd:#22313b;--vc:#173328;--nv:#0a1116}
+body.t-sombre .card,body.t-sombre .tuile,body.t-sombre .actions button,body.t-sombre nav,body.t-sombre input,body.t-sombre select,body.t-sombre .chips button{background:#16212a;color:var(--t)}
+body.t-sombre a.lien,body.t-sombre .chat .a{background:#1c2a34;color:var(--t)}body.t-sombre .al{background:#2a2316;border-color:#4a3b1d}body.t-sombre .al.r{background:#2e1a18;border-color:#5a2a25}
 /* ---- ordinateur et tablette : barre latérale ---- */
 @media (min-width:900px){
   body{padding:0 0 0 240px}
@@ -436,7 +442,7 @@ function graphe(pts) {   // petite courbe SVG, rouge sous zéro
 const LARGE = () => matchMedia("(min-width:900px)").matches;
 addEventListener("resize", () => { const l = LARGE(); if (CLE && l !== window._large) { window._large = l; rendre(); } });
 function rendre() {
-  window._large = LARGE();
+  window._large = LARGE(); document.body.className = "t-" + (localStorage.bm_theme || "pro");
   const BAS = [["accueil", "🏠", "Accueil"], ["ia", "🤖", "Assistant"], ["depenses", "🧾", "Dépenses"], ["mails", "✉️", "Mails"], ["plus", "☰", "Plus"]];
   const liste = LARGE() ? TABS : BAS;
   const titre = (TABS.find(t => t[0] === ONGLET) || ["", "", "Plus"])[2];
@@ -627,6 +633,7 @@ function formProfil(premier) {
       <button class="btn" onclick="ajouterAppareil()">📲 Ajouter un appareil (PC, tablette, téléphone)</button>
       <button class="btn btn2" onclick="synchro(false)">🔄 Synchroniser maintenant</button>
       <div class="small">${D.sync_le ? "Dernière synchro : " + new Date(D.sync_le).toLocaleString("fr-BE") : "Pas encore synchronisé"}</div>
+      <label>Thème</label><select onchange="localStorage.bm_theme=this.value;rendre()">${[["pro", "Pro (bleu nuit et or)"], ["classique", "Classique (vert, comme l'ancienne appli PC)"], ["sombre", "Sombre"]].map(([v, n]) => `<option value="${v}" ${(localStorage.bm_theme || "pro") === v ? "selected" : ""}>${n}</option>`).join("")}</select>
       <button class="btn btn2" onclick="config(0)">⚙️ Refaire la configuration (paiements, dettes, énergie, plafonds)</button>
       <button class="btn btn2" onclick="changerPin()">Changer le code</button>
       <div class="small" style="margin:10px 0">🔒 Confidentialité : toutes tes données restent sur ce téléphone, chiffrées avec ton code. Budget Malin n'a aucun serveur et ne voit rien. Si tu effaces l'appli ou oublies ton code, les données sont perdues : pense à exporter une sauvegarde.</div>
@@ -752,6 +759,7 @@ window.validerMail = async (i, ok) => {
 };
 /* ================= Verrou ================= */
 function ecranPin(mode) {
+  document.body.className = "t-" + (localStorage.bm_theme || "pro");
   const existe = !!localStorage.bm_data, lien = (location.hash.match(/^#join=(.+)/) || [])[1];
   mode ??= existe ? "ouvrir" : lien ? "relier" : "accueil";
   const tete = `<img src="icon-512.png" alt=""><h2 style="margin:18px 0 4px;font-size:22px">Budget Malin</h2>`;
