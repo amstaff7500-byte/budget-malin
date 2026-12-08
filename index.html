@@ -3,45 +3,64 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1f8a5b">
+<meta name="theme-color" content="#0b2a3c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Budget Malin">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="carre-192.png">
 <link rel="icon" href="icon.svg">
 <title>Budget Malin</title>
 <style>
-:root{--v:#1f8a5b;--vc:#e3f3ea;--f:#f6f8f7;--t:#1d2b25;--g:#6b7a73;--r:#c0392b;--o:#d68910}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--f);color:var(--t);padding-bottom:calc(70px + env(safe-area-inset-bottom))}
-header{background:var(--v);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;display:flex;justify-content:space-between;align-items:center}
-header h1{font-size:18px;margin:0}header button{background:none;border:0;color:#fff;font-size:20px}
-main{padding:12px;max-width:760px;margin:auto}
-.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px #0001}
-.big{font-size:28px;font-weight:700;color:var(--v)}.neg{color:var(--r)}.small{font-size:13px;color:var(--g)}
-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;overflow-x:auto;border-top:1px solid #ddd;padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1 0 auto;min-width:64px;background:none;border:0;padding:8px 6px;font-size:11px;color:var(--g)}
-nav button b{display:block;font-size:20px}nav button.on{color:var(--v);font-weight:600}
-input,select,textarea{width:100%;padding:11px;border:1px solid #ccd;border-radius:10px;font-size:16px;margin:4px 0 10px;background:#fff}
+:root{--v:#12805c;--v2:#2bb673;--vc:#e7f5ee;--f:#f3f5f7;--t:#13212b;--g:#66737d;--r:#c0392b;--o:#d68910;--or:#d9a441;--nv:#0b2a3c;--bd:#e3e8ec;--sh:0 1px 2px #0b2a3c0d,0 4px 14px #0b2a3c0f}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:"Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;background:var(--f);color:var(--t);padding-bottom:calc(72px + env(safe-area-inset-bottom));font-size:15px}
+header{background:var(--nv);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header h1{font-size:17px;margin:0;font-weight:600;display:flex;align-items:center;gap:10px}header h1 img{width:28px;height:28px;border-radius:8px}
+header button{background:#ffffff14;border:0;color:#fff;font-size:15px;border-radius:9px;padding:6px 10px}
+main{padding:14px;max-width:1100px;margin:auto}
+.card{background:#fff;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:var(--sh);border:1px solid var(--bd)}
+.big{font-size:28px;font-weight:700;color:var(--v)}.neg{color:var(--r)!important}.small{font-size:13px;color:var(--g)}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;background:none;border:0;padding:8px 4px 6px;font-size:11px;color:var(--g)}
+nav button b{display:block;font-size:20px;margin-bottom:1px}nav button.on{color:var(--v);font-weight:600}
+input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--bd);border-radius:11px;font-size:16px;margin:4px 0 10px;background:#fff;color:var(--t)}
+input:focus,select:focus{outline:2px solid #12805c55;border-color:var(--v)}
 label{font-size:13px;color:var(--g)}
-.btn{background:var(--v);color:#fff;border:0;border-radius:10px;padding:12px 16px;font-size:15px;width:100%;margin-top:4px}
+.btn{background:var(--v);color:#fff;border:0;border-radius:11px;padding:12px 16px;font-size:15px;width:100%;margin-top:4px;font-weight:600;cursor:pointer}
 .btn2{background:var(--vc);color:var(--v)}.row{display:flex;gap:8px}.row>*{flex:1}.row>[style*='width:auto']{flex:0 0 auto}
-.li{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #eee;gap:8px}.li:last-child{border:0}
-.al{padding:9px 11px;border-radius:10px;margin:6px 0;font-size:14px;background:#fdf2e9;border-left:4px solid var(--o)}.al.r{background:#fdecea;border-color:var(--r)}
-.chat{height:46vh;overflow:auto;white-space:pre-wrap;font-size:14px}.chat .u{text-align:right;color:var(--v);margin:8px 0}.chat .a{background:var(--vc);padding:9px;border-radius:10px;margin:4px 0}
-a.lien{display:block;padding:12px;margin:6px 0;background:var(--vc);color:var(--t);border-radius:10px;text-decoration:none}
+.li{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #eef1f3;gap:8px}.li:last-child{border:0}
+.al{padding:10px 12px;border-radius:12px;margin:8px 0;font-size:14px;background:#fff7ec;border:1px solid #f6dfbd}.al.r{background:#fdeeec;border-color:#f3c9c3}
+.chat{height:50vh;overflow:auto;white-space:pre-wrap;font-size:14px}.chat .u{text-align:right;margin:10px 0}.chat .u span{background:var(--v);color:#fff;padding:8px 12px;border-radius:14px 14px 4px 14px;display:inline-block}
+.chat .a{background:#f1f4f6;padding:10px 12px;border-radius:14px 14px 14px 4px;margin:4px 0;max-width:92%}
+a.lien{display:block;padding:12px;margin:6px 0;background:#f6f8f9;border:1px solid var(--bd);color:var(--t);border-radius:12px;text-decoration:none}
 a.lien small{display:block;color:var(--g)}
-h2{font-size:16px;margin:4px 0 10px}.lock{max-width:340px;margin:12vh auto;text-align:center}
-.pin{font-size:28px;letter-spacing:12px;text-align:center}.hide{display:none}
-.bar{height:8px;background:#eee;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--v)}
-.hero{background:linear-gradient(135deg,#1f8a5b,#2bb673);color:#fff;border-radius:20px;padding:16px;margin-bottom:12px;box-shadow:0 6px 18px #1f8a5b44}
-.hero.rouge{background:linear-gradient(135deg,#b03a2e,#e67e22);box-shadow:0 6px 18px #b03a2e44}
-.hs{font-size:15px;opacity:.9}.hrow{display:flex;align-items:center;gap:14px;margin-top:6px}.hb{font-size:30px;font-weight:800}.hl{font-size:13px;opacity:.9}
-.actions{display:flex;gap:8px;margin-bottom:12px;overflow-x:auto}.actions button{flex:1;min-width:62px;background:#fff;border:0;border-radius:14px;padding:10px 4px;font-size:12px;color:var(--t);box-shadow:0 1px 3px #0001;position:relative}
+h2{font-size:16px;margin:2px 0 12px;font-weight:650}
+.lock{max-width:380px;margin:8vh auto;text-align:center}.lock img{width:96px;height:96px;border-radius:24px;box-shadow:0 10px 30px #0b2a3c33}
+.pin{font-size:26px;letter-spacing:10px;text-align:center}
+.bar{height:8px;background:#edf1f3;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--v)}
+.hero{background:linear-gradient(135deg,#0b2a3c,#0f5c4a);color:#fff;border-radius:20px;padding:18px;margin-bottom:14px;box-shadow:0 8px 24px #0b2a3c33}
+.hero.rouge{background:linear-gradient(135deg,#5a1f1a,#b03a2e)}
+.hs{font-size:15px;opacity:.9}.hrow{display:flex;align-items:center;gap:16px;margin-top:6px;flex-wrap:wrap}.hb{font-size:32px;font-weight:800;color:#f6d77a}.hl{font-size:13px;opacity:.88}
+.actions{display:flex;gap:8px;margin-bottom:14px;overflow-x:auto}.actions button{flex:1;min-width:64px;background:#fff;border:1px solid var(--bd);border-radius:14px;padding:10px 4px;font-size:12px;color:var(--t);box-shadow:var(--sh);position:relative;cursor:pointer}
 .actions b{display:block;font-size:22px;margin-bottom:2px}.actions i{position:absolute;top:4px;right:8px;background:var(--r);color:#fff;border-radius:9px;font-size:10px;padding:1px 6px;font-style:normal}
-.tuiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.tuile{background:#fff;border-radius:14px;padding:12px;box-shadow:0 1px 3px #0001}
-.ti{font-size:20px}.tv{font-size:19px;font-weight:700;margin:2px 0}.pl{display:flex;justify-content:space-between;margin:8px 0 4px;font-size:14px}
-.chips{display:flex;gap:6px;overflow-x:auto;margin:8px 0}.chips button{flex:0 0 auto;border:1px solid var(--v);background:#fff;color:var(--v);border-radius:16px;padding:6px 11px;font-size:13px}
+.tuiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:14px}.tuile{background:#fff;border-radius:16px;padding:14px;box-shadow:var(--sh);border:1px solid var(--bd);cursor:pointer}
+.ti{font-size:20px}.tv{font-size:20px;font-weight:700;margin:2px 0}.pl{display:flex;justify-content:space-between;margin:8px 0 4px;font-size:14px}
+.chips{display:flex;gap:6px;overflow-x:auto;margin:8px 0}.chips button{flex:0 0 auto;border:1px solid var(--bd);background:#fff;color:var(--v);border-radius:18px;padding:7px 12px;font-size:13px;cursor:pointer}
 .secret{filter:blur(5px)}.secret:active{filter:none}
+.brief{font-size:15px;line-height:1.5}.brief b{color:var(--v)}
+.cols{display:grid;gap:14px}
+/* ---- ordinateur et tablette : barre latérale ---- */
+@media (min-width:900px){
+  body{padding:0 0 0 240px}
+  nav{top:0;bottom:0;right:auto;width:240px;flex-direction:column;background:var(--nv);border:0;padding:16px 10px;gap:2px;overflow:auto}
+  nav .logo{display:flex!important;align-items:center;gap:10px;color:#fff;font-weight:700;font-size:17px;padding:4px 10px 18px}
+  nav .logo img{width:34px;height:34px;border-radius:9px}
+  nav button{flex:0;display:flex;align-items:center;gap:12px;text-align:left;font-size:14px;color:#c8d3da;padding:10px 12px;border-radius:10px}
+  nav button b{font-size:18px;margin:0;width:22px;text-align:center}
+  nav button.on{background:#ffffff14;color:#fff}nav button:hover{background:#ffffff0d}
+  header{display:none}main{padding:26px 30px}
+  .cols{grid-template-columns:1.2fr 1fr;align-items:start}
+}
 </style>
 </head>
 <body>
@@ -65,11 +84,11 @@ async function dechiffrer(x, cle) {
 }
 async function sauver() {
   const sel = localStorage.bm_sel;
-  localStorage.bm_data = JSON.stringify(await chiffrer(D, CLE));
+  localStorage.bm_data = JSON.stringify(await chiffrer(D, CLE)); if (D.profil?.prenom) localStorage.bm_nom = D.profil.prenom;
   clearTimeout(minSync); minSync = setTimeout(() => synchro(), 4000);
 }
 /* ================= Synchronisation PC <-> téléphone (via mon script Google, chiffrée) ================= */
-const CLES_SYNC = ["solde_reel", "ean", "profil", "revenu", "jour_revenu", "ordres", "dettes", "limites", "energie", "epargne", "corrections", "telephones", "liens_perso"];
+const CLES_SYNC = ["solde_reel", "ean", "idents", "profil", "revenu", "jour_revenu", "ordres", "dettes", "limites", "energie", "epargne", "corrections", "telephones", "liens_perso"];
 let CLE_SYNC = null, minSync = null, enSync = false;
 const hsh = v => { const s = JSON.stringify(v ?? null); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return String(h); };
 function versDoc() {
@@ -208,6 +227,28 @@ const IA = {
     for (const [k, m] of Object.entries(vus)) { const v = Object.values(m); if (v.length >= 2 || /netflix|spotify|disney/.test(k)) lignes.push(["Abonnement", k, Math.round(v.reduce((a, b) => a + b, 0) / v.length * 100) / 100]); }
     const fixe = lignes.filter(l => l[0] !== "Vie courante").reduce((s, l) => s + l[2], 0), total = lignes.reduce((s, l) => s + l[2], 0);
     return {deb: d0, fin: d1, lignes, fixe, total, revenu: +D.revenu || 0, solde: (+D.revenu || 0) - total};
+  },
+  courbe() {   // solde estimé jour par jour jusqu'au prochain revenu
+    const pv = this.prevision(), t = auj(), pts = []; let solde = pv.dispo + pv.fixe;
+    for (let i = 0; i <= pv.nj; i++) {
+      const d = new Date(+t + i * 864e5);
+      if (i) { solde -= pv.rythme; pv.avenir.filter(([j]) => iso(j) === iso(d)).forEach(([, o]) => solde -= +o.montant); }
+      pts.push([d, Math.round(solde)]);
+    }
+    return pts;
+  },
+  brief() {    // le point du jour, en phrases simples
+    const pv = this.prevision(), al = this.alertes(), es = this.estimation(), t = auj(), ph = [];
+    const dep = this.depenses(new Date(t.getFullYear(), t.getMonth(), t.getDate())).reduce((s, p) => s + p.montant, 0);
+    ph.push(pv.parJour > 0 ? `Tu peux dépenser <b>${eur(pv.parJour)}</b> par jour jusqu'au ${pv.fin.toLocaleDateString("fr-BE", {day: "numeric", month: "long"})}` + (dep ? `, et tu as déjà dépensé ${eur(dep)} aujourd'hui.` : ".")
+      : `Attention : après les prélèvements prévus, il ne reste plus rien jusqu'au ${pv.fin.toLocaleDateString("fr-BE", {day: "numeric", month: "long"})}.`);
+    if (pv.finPrevue < 0) ph.push(`À ton rythme actuel (${eur(pv.rythme)}/jour), il manquerait environ <b>${Math.round(-pv.finPrevue)} €</b>. Ralentir de ${eur(-pv.finPrevue / pv.nj)} par jour suffirait.`);
+    else ph.push(`À ton rythme actuel, il te resterait environ <b>${Math.round(pv.finPrevue)} €</b> à la fin de la période.`);
+    const p = pv.avenir[0]; if (p) ph.push(`Prochain prélèvement : ${esc(p[1].nom)} (${eur(+p[1].montant)}) le ${p[0].toLocaleDateString("fr-BE", {day: "numeric", month: "long"})}.`);
+    const urg = al.filter(a => a[2]).map(a => a[0].toLowerCase()); if (urg.length) ph.push(`À régler en priorité : ${urg.join(", ")}.`);
+    ph.push(`Le mois prochain, tes factures fixes s'élèvent à ${eur(es.total)}.`);
+    if (!D.solde_reel || jours(new Date(D.solde_reel.date), t) > 3) ph.push(`💡 Entre ton solde bancaire (tuile « Disponible ») : les calculs seront exacts.`);
+    return ph.join(" ");
   },
   economies() {
     const ops = this.depenses(new Date(+auj() - 30 * 864e5)), cat = {}, mag = {}, res = [];
@@ -373,13 +414,34 @@ function doGet(e) {
 }
 function sortie(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }`;
 let ONGLET = "accueil";
-const TABS = [["accueil", "🏠", "Accueil"], ["ia", "🤖", "Assistant"], ["depenses", "🧾", "Dépenses"], ["energie", "🔥", "Énergie"], ["dettes", "📉", "Dettes"], ["epargne", "🐷", "Épargne"], ["eco", "💡", "Économies"], ["tel", "📱", "Téléphone"], ["mails", "✉️", "Mails"], ["liens", "🔗", "Liens"], ["profil", "👤", "Profil"]];
+const TABS = [["accueil", "🏠", "Accueil"], ["ia", "🤖", "Assistant"], ["depenses", "🧾", "Dépenses"], ["comptes", "🏦", "Mes comptes"], ["energie", "🔥", "Énergie"], ["dettes", "📉", "Dettes"], ["epargne", "🐷", "Épargne"], ["eco", "💡", "Économies"], ["tel", "📱", "Téléphone"], ["mails", "✉️", "Mails"], ["liens", "🔗", "Liens"], ["profil", "👤", "Profil"]];
+function graphe(pts) {   // petite courbe SVG, rouge sous zéro
+  if (pts.length < 2) return "";
+  const W = 600, H = 170, P = 28, v = pts.map(p => p[1]), mn = Math.min(0, ...v), mx = Math.max(10, ...v);
+  const X = i => P + i * (W - 2 * P) / (pts.length - 1), Y = y => H - P - (y - mn) * (H - 2 * P) / (mx - mn || 1);
+  const ligne = pts.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ");
+  const fin = pts.at(-1)[1], coul = fin < 0 ? "#c0392b" : "#12805c";
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">
+    <line x1="${P}" x2="${W - P}" y1="${Y(0)}" y2="${Y(0)}" stroke="#c0392b55" stroke-dasharray="4 4"/>
+    <path d="${ligne} L${X(pts.length - 1)},${Y(mn)} L${P},${Y(mn)} Z" fill="${coul}14"/>
+    <path d="${ligne}" fill="none" stroke="${coul}" stroke-width="3" stroke-linejoin="round"/>
+    <text x="${P}" y="${Y(pts[0][1]) - 8}" font-size="13" fill="#13212b">${pts[0][1]} €</text>
+    <text x="${W - P}" y="${Y(fin) - 8}" font-size="13" text-anchor="end" fill="${coul}" font-weight="700">${fin} €</text>
+    <text x="${P}" y="${H - 6}" font-size="11" fill="#66737d">aujourd'hui</text><text x="${W - P}" y="${H - 6}" font-size="11" fill="#66737d" text-anchor="end">${pts.at(-1)[0].toLocaleDateString("fr-BE", {day: "numeric", month: "short"})}</text></svg>`;
+}
+const LARGE = () => matchMedia("(min-width:900px)").matches;
+addEventListener("resize", () => { const l = LARGE(); if (CLE && l !== window._large) { window._large = l; rendre(); } });
 function rendre() {
+  window._large = LARGE();
   const BAS = [["accueil", "🏠", "Accueil"], ["ia", "🤖", "Assistant"], ["depenses", "🧾", "Dépenses"], ["mails", "✉️", "Mails"], ["plus", "☰", "Plus"]];
+  const liste = LARGE() ? TABS : BAS;
   const titre = (TABS.find(t => t[0] === ONGLET) || ["", "", "Plus"])[2];
-  $("#app").innerHTML = `<header><h1>${ONGLET === "accueil" ? "Budget Malin" : titre}</h1><button onclick="verrouiller()" title="Verrouiller">🔒</button></header><main id="m"></main>
-  <nav>${BAS.map(([k, i, n]) => `<button class="${k === ONGLET || (k === "plus" && !BAS.some(b => b[0] === ONGLET)) ? "on" : ""}" onclick="ONGLET='${k}';rendre()"><b>${i}</b>${n}</button>`).join("")}</nav>`;
-  ECRANS[ONGLET]();
+  $("#app").innerHTML = `<header><h1><img src="icon-192.png" alt="">${ONGLET === "accueil" ? "Budget Malin" : titre}</h1><button onclick="verrouiller()">🔒</button></header>
+  <nav><div class="logo" style="display:none"><img src="icon-192.png" alt="">Budget Malin</div>
+  ${liste.map(([k, i, n]) => `<button class="${k === ONGLET || (k === "plus" && !BAS.some(b => b[0] === ONGLET)) ? "on" : ""}" onclick="ONGLET='${k}';rendre()"><b>${i}</b>${n}</button>`).join("")}
+  ${LARGE() ? `<div style="flex:1"></div><button onclick="verrouiller()"><b>🔒</b>Verrouiller</button><div class="small" style="color:#8aa0ad;padding:6px 12px">${esc(D.profil.prenom || "")} • ${D.sync_le ? "synchro " + new Date(D.sync_le).toLocaleTimeString("fr-BE", {hour: "2-digit", minute: "2-digit"}) : "pas synchronisé"}</div>` : ""}</nav>
+  <main id="m"></main>`;
+  ECRANS[ONGLET](); window.scrollTo(0, 0);
 }
 const ECRANS = {
   accueil() {
@@ -397,7 +459,7 @@ const ECRANS = {
         <div class="hs">${salut} ${esc(D.profil.prenom || "")} 👋</div>
         <div class="hrow"><svg width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="52" stroke="#ffffff33" stroke-width="12" fill="none"/>
           <circle cx="64" cy="64" r="52" stroke="#fff" stroke-width="12" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}" transform="rotate(-90 64 64)"/>
-          <text x="64" y="60" text-anchor="middle" fill="#fff" font-size="22" font-weight="700">${Math.max(0, pv.parJour - depJour).toFixed(0)} €</text><text x="64" y="80" text-anchor="middle" fill="#ffffffcc" font-size="11">reste aujourd'hui</text></svg>
+          <text x="64" y="60" text-anchor="middle" fill="#fff" font-size="22" font-weight="700">${Math.max(0, pv.parJour - depJour).toFixed(0)} €</text><text x="64" y="80" text-anchor="middle" fill="#ffffffcc" font-size="9.5">reste aujourd'hui</text></svg>
           <div><div class="hb">${eur(pv.parJour)}</div><div class="hl">par jour jusqu'au ${pv.fin.toLocaleDateString("fr-BE", {day: "numeric", month: "long"})}</div>
           <div class="hl" style="margin-top:8px">Dépensé aujourd'hui : <b>${eur(depJour)}</b></div><div class="hl">${pv.nj} jours restants</div></div></div>
       </div>
@@ -415,13 +477,17 @@ const ECRANS = {
         ${tuile("📉", "Dettes", eur(dettes), `${D.dettes.length} dossiers`, "dettes")}
         ${tuile("🐷", "Épargne", eur(D.epargne.reduce((s, x) => s + +x.solde, 0)), `${D.epargne.length} compte(s)`, "epargne")}
       </div>
+      <div class="cols"><div>
+      <div class="card"><h2>🤖 Le point du jour</h2><div class="brief">${IA.brief()}</div></div>
+      <div class="card"><h2>📈 Ton solde jusqu'au ${pv.fin.toLocaleDateString("fr-BE", {day: "numeric", month: "long"})}</h2>${graphe(IA.courbe())}<div class="small">Estimation : prélèvements prévus + ton rythme de dépenses actuel.</div></div>
+      </div><div>
       <div class="card"><h2>Plafonds du mois</h2>${Object.entries(D.limites).map(([c, l]) => { const s = IA.depenses(pv.deb, null, c).reduce((x, p) => x + p.montant, 0), r = s / l; return `<div class="pl"><span>${c}</span><span class="small">${eur(s)} / ${l} €</span></div><div class="bar"><i style="width:${Math.min(100, r * 100)}%;background:${r > 1 ? "var(--r)" : r > .8 ? "var(--o)" : "var(--v)"}"></i></div>`; }).join("")}</div>
       ${autres.length ? `<div class="card"><h2>À surveiller</h2>${autres.map(([a, b]) => `<div class="al"><b>${esc(a)}</b><br>${esc(b)}</div>`).join("")}</div>` : ""}
       <div class="card"><h2>Dernières dépenses</h2>${[...D.paiements].filter(p => p.montant > 0).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).map(p => `<div class="li"><span>${esc(p.sujet)}<div class="small">${p.date.slice(8)}/${p.date.slice(5, 7)} • ${esc(p.cat)}</div></span><b>${eur(p.montant)}</b></div>`).join("") || "—"}
-      <button class="btn btn2" onclick="ONGLET='depenses';rendre()">Tout voir</button></div>`;
+      <button class="btn btn2" onclick="ONGLET='depenses';rendre()">Tout voir</button></div></div></div>`;
   },
   ia() {
-    $("#m").innerHTML = `<div class="card"><div id="chat" class="chat">${(D.chat || []).slice(-30).map(m => `<div class="${m[0]}">${esc(m[1])}</div>`).join("") || '<div class="a">' + esc(IA.repondre("?")) + "</div>"}</div>
+    $("#m").innerHTML = `<div class="card"><div id="chat" class="chat"><div class="a">${IA.brief()}<br><br>Pose-moi une question ou dis-moi ce que tu as payé (ex : « 20 € gaz », « 12,50 Lidl »).</div>${(D.chat || []).slice(-30).map(m => m[0] === "u" ? `<div class="u"><span>${esc(m[1])}</span></div>` : `<div class="a">${esc(m[1])}</div>`).join("")}</div>
       <div class="chips">${["Factures du mois prochain", "Je peux dépenser combien ?", "Je peux acheter un truc à 40 € ?", "Gaz et élec", "Prélèvements à venir", "Mes dettes", "Conseil", "Alertes"].map(c => `<button onclick="$('#q').value=this.textContent;demander()">${c}</button>`).join("")}</div>
       <div class="row"><input id="q" placeholder="Écris ou parle…" onkeydown="if(event.key==='Enter')demander()"><button class="btn" style="width:auto" onclick="demander()">➤</button></div></div>`;
     $("#chat").scrollTop = 1e9;
@@ -490,6 +556,19 @@ const ECRANS = {
     $("#m").innerHTML = `<div class="hero"><div class="hs">Économies possibles</div><div class="hb">≈ ${Math.round(e.reduce((s, x) => s + x[2], 0))} € / mois</div><div class="hl">calculé sur tes vraies dépenses des 30 derniers jours</div></div>
       ${e.map(([t, d, g, u]) => `<div class="card"><div class="li" style="border:0;padding:0"><b>${t}</b><b style="color:var(--v)">${g ? "≈ " + Math.round(g) + " €" : ""}</b></div><div class="small" style="margin:6px 0">${esc(d)}</div>${u ? `<a class="lien" style="margin:0" href="${u}" target="_blank">Ouvrir<small>${u.replace(/^https?:\/\//, "").split("/")[0]}</small></a>` : ""}</div>`).join("")}`;
   },
+  comptes() {
+    const p = D.profil, id = D.idents ??= {};
+    const C = [["banque", "🏦", p.banque, URLS.banque[p.banque], D.solde_reel ? `Solde : ${eur(+D.solde_reel.montant)} (le ${D.solde_reel.date.slice(8)}/${D.solde_reel.date.slice(5, 7)})` : "Solde pas encore lu"],
+      ["gestionnaire", "🔥", p.gestionnaire, RECHARGE[p.gestionnaire] || URLS.gestionnaire[p.gestionnaire], D.energie.budget !== false ? `Gaz ≈ ${eur(soldeE("gaz"))} • Élec ≈ ${eur(soldeE("elec"))}` : ""],
+      ["energie", "💡", p.energie, URLS.energie[p.energie], ""], ["operateur", "📶", p.operateur, URLS.operateur[p.operateur], ""],
+      ["mutuelle", "🩺", p.mutuelle, URLS.mutuelle[p.mutuelle], ""], ["impots", "🏛️", "MyMinfin (impôts)", "https://eservices.minfin.fgov.be/myminfin-web/", ""]].filter(c => c[2] && c[3]);
+    $("#m").innerHTML = `<div class="card"><h2>🏦 Mes comptes en un geste</h2><div class="small">« Ouvrir » lance le site ou l'appli. « Identifiant » le copie : tu n'as plus qu'à coller et valider avec itsme ou ton appli bancaire. Aucun mot de passe n'est enregistré ici.</div></div>
+      <div class="tuiles">${C.map(([k, ic, nom, url, info]) => `<div class="tuile" style="cursor:default"><div class="ti">${ic}</div><b>${esc(nom)}</b><div class="small" style="min-height:18px">${info}</div>
+        <a class="btn" style="display:block;text-align:center;text-decoration:none;padding:9px;margin-top:8px" href="${url}" target="_blank" rel="noopener">Ouvrir</a>
+        <button class="btn btn2" style="padding:8px;font-size:13px" onclick="copierId('${k}')">${id[k] ? "📋 Copier l'identifiant" : "＋ Mon identifiant"}</button></div>`).join("")}</div>
+      <div class="card"><h2>🖥️ Lecture automatique</h2><div class="small" style="line-height:1.5">Si Budget Malin est installé sur ton PC avec son programme d'arrière-plan, il lit à chaque démarrage les soldes Ores, le statut BASE et ton solde bancaire (tu confirmes simplement la connexion sur ton téléphone). Tout arrive ici par la synchronisation.</div>
+      <button class="btn btn2" style="margin-top:10px" onclick="soldeReel()">💶 Entrer mon solde bancaire à la main</button></div>`;
+  },
   plus() {
     $("#m").innerHTML = `<div class="tuiles">${TABS.filter(t => !["accueil", "ia", "depenses", "mails"].includes(t[0])).map(([k, i, n]) => `<div class="tuile" style="text-align:center;padding:20px 8px" onclick="ONGLET='${k}';rendre()"><div style="font-size:30px">${i}</div><b>${n}</b></div>`).join("")}</div>`;
   },
@@ -501,7 +580,7 @@ const ECRANS = {
         <ol style="padding-left:18px;font-size:14px;line-height:1.5"><li>Copie le code ci-dessous.</li><li>Ouvre <a href="https://script.google.com/home/projects/create" target="_blank">script.google.com</a> (sur ordinateur c'est plus simple), efface tout et colle.</li>
         <li>Déployer › Nouveau déploiement › ⚙️ Application Web › Exécuter en tant que <b>Moi</b> › Accès <b>Tout le monde</b> › Déployer.</li><li>Autorise (Paramètres avancés › Accéder… › Autoriser).</li><li>Copie le lien qui finit par <b>/exec</b> et colle-le ici.</li></ol>
         <button class="btn btn2" onclick="navigator.clipboard.writeText(SCRIPT_GMAIL.replace('JETON_ICI',D.gmail.token)).then(()=>this.textContent='✅ Code copié')">📋 Copier le code</button>
-        <input id="gurl2" placeholder="https://script.google.com/macros/s/…/exec"><button class="btn" onclick="D.gmail.url=$('#gurl2').value.trim();fin().then(()=>lireMails())">Relier et lire mes mails</button>
+        <input id="gurl2" placeholder="https://script.google.com/macros/s/…/exec"><button class="btn" onclick="D.gmail.url=$('#gurl2').value.trim();fin().then(()=>{lireMails();const p=prompt('Ton code (pour activer la synchro entre tes appareils)');if(p)preparerSync(p).then(()=>synchro(false))})">Relier et lire mes mails</button>
         <details class="small" style="margin-top:8px"><summary>Voir le code</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(code)}</pre></details></div>`;
       return;
     }
@@ -535,7 +614,8 @@ function formProfil(premier) {
       <button class="btn btn2" onclick="D.gmail={...(D.gmail||{}),url:$('#gurl').value.trim()};fin().then(()=>lireMails())">Enregistrer et lire mes mails</button>
       <button class="btn btn2" onclick="exporter()">📤 Exporter une sauvegarde chiffrée</button>
       <label>Importer une sauvegarde ou le fichier budget_data.json du PC</label><input type="file" accept=".json,.bmalin" onchange="importer(this.files[0])">
-      <button class="btn btn2" onclick="synchro(false)">🔄 Synchroniser avec le PC maintenant</button>
+      <button class="btn" onclick="ajouterAppareil()">📲 Ajouter un appareil (PC, tablette, téléphone)</button>
+      <button class="btn btn2" onclick="synchro(false)">🔄 Synchroniser maintenant</button>
       <div class="small">${D.sync_le ? "Dernière synchro : " + new Date(D.sync_le).toLocaleString("fr-BE") : "Pas encore synchronisé"}</div>
       <button class="btn btn2" onclick="config(0)">⚙️ Refaire la configuration (paiements, dettes, énergie, plafonds)</button>
       <button class="btn btn2" onclick="changerPin()">Changer le code</button>
@@ -585,6 +665,11 @@ window.soldeReel = async () => {
   const v = prompt("Solde actuel de ton compte (lu dans l'appli de ta banque), en € :", D.solde_reel?.montant ?? "");
   if (v === null || v === "" || isNaN(parseFloat(v.replace(",", ".")))) return;
   D.solde_reel = {montant: parseFloat(v.replace(",", ".")), date: iso(auj())}; await sauver(); rendre();
+};
+window.copierId = async k => {
+  D.idents ??= {};
+  if (!D.idents[k]) { const v = prompt("Ton identifiant pour ce compte (n° client, e-mail…). Jamais de mot de passe :"); if (!v) return; D.idents[k] = v.trim(); await sauver(); rendre(); return; }
+  try { await navigator.clipboard.writeText(D.idents[k]); alert("Identifiant copié ✅ : colle-le sur le site."); } catch { prompt("Copie ton identifiant :", D.idents[k]); }
 };
 window.rapideDe = async k => {
   const q = k === "dep" ? prompt("Dépense : montant et magasin (ex : 12,50 Lidl)") : prompt(`Montant rechargé en ${k === "gaz" ? "gaz" : "électricité"} (€)`);
@@ -656,17 +741,54 @@ window.validerMail = async (i, ok) => {
   fin();
 };
 /* ================= Verrou ================= */
-function ecranPin() {
-  const nouveau = !localStorage.bm_data;
-  $("#app").innerHTML = `<div class="lock card"><div style="font-size:42px">🔒</div><h2>${nouveau ? "Choisis ton code secret" : "Budget Malin"}</h2>
-    <div class="small">${nouveau ? "6 chiffres minimum. Il protège et chiffre toutes tes données. Si tu l'oublies, elles sont perdues." : "Entre ton code"}</div>
-    <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="off" onkeydown="if(event.key==='Enter')ouvrir()">
-    ${nouveau ? '<input id="pin2" class="pin" type="password" inputmode="numeric" placeholder="confirmer">' : ""}
-    <button class="btn" onclick="ouvrir()">${nouveau ? "Créer" : "Déverrouiller"}</button><div id="err" class="small" style="color:var(--r)"></div>
-    ${DEJA_INSTALLE ? "" : `<button id="inst" class="btn btn2" style="margin-top:14px" onclick="installer()">📲 Installer l'appli sur ce téléphone</button>`}
-    ${nouveau ? `<div class="small" style="margin-top:12px">Ton profil du PC arrive après : crée ton code, puis importe le fichier <b>transfert-telephone.json</b> reçu par mail.</div>` : ""}</div>`;
+function ecranPin(mode) {
+  const existe = !!localStorage.bm_data, lien = (location.hash.match(/^#join=(.+)/) || [])[1];
+  mode ??= existe ? "ouvrir" : lien ? "relier" : "accueil";
+  const tete = `<img src="icon-512.png" alt=""><h2 style="margin:18px 0 4px;font-size:22px">Budget Malin</h2>`;
+  const pied = `${DEJA_INSTALLE ? "" : `<button id="inst" class="btn btn2" style="margin-top:14px" onclick="installer()">📲 Installer l'appli sur cet appareil</button>`}
+    <div class="small" style="margin-top:16px">🔒 Données chiffrées sur l'appareil • aucun serveur Budget Malin</div>`;
+  const V = {
+    accueil: `<div class="small" style="margin-bottom:18px">Ton budget, clair et sous contrôle.</div>
+      <button class="btn" onclick="ecranPin('creer')">Créer mon profil</button>
+      <button class="btn btn2" style="margin-top:8px" onclick="ecranPin('relier')">J'ai déjà un profil sur un autre appareil</button>`,
+    creer: `<div class="small">Choisis ton code secret (6 chiffres minimum).<br>Il protège et chiffre tout. Ce sera le même sur tous tes appareils.</div>
+      <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="new-password"><input id="pin2" class="pin" type="password" inputmode="numeric" placeholder="confirmer" onkeydown="if(event.key==='Enter')ouvrir()">
+      <button class="btn" onclick="ouvrir()">Créer</button><button class="btn btn2" style="margin-top:8px" onclick="ecranPin('accueil')">Retour</button>`,
+    relier: `<div class="small">Sur ton autre appareil : <b>Profil › 📲 Ajouter un appareil</b>, puis ouvre ici le lien reçu${lien ? "" : " (ou colle-le ci-dessous)"}.</div>
+      ${lien ? `<div class="al" style="text-align:left">✅ Lien d'appareil reconnu</div>` : `<input id="lien" placeholder="https://…#join=…">`}
+      <input id="pin" class="pin" type="password" inputmode="numeric" placeholder="ton code" autocomplete="current-password" onkeydown="if(event.key==='Enter')relier()">
+      <button class="btn" onclick="relier()">Retrouver mon profil</button>${existe ? "" : `<button class="btn btn2" style="margin-top:8px" onclick="history.replaceState(null,'',location.pathname);ecranPin('accueil')">Retour</button>`}`,
+    ouvrir: `<div class="small">Bonjour ${esc(localStorage.bm_nom || "")} 👋 — entre ton code</div>
+      <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="current-password" onkeydown="if(event.key==='Enter')ouvrir()">
+      <button class="btn" onclick="ouvrir()">Déverrouiller</button>
+      <button class="btn btn2" style="margin-top:8px;font-size:13px" onclick="if(confirm('Retirer ce profil de CET appareil ? (Il reste sur tes autres appareils.)')){localStorage.clear();location.reload()}">Ce n'est pas mon profil</button>`
+  };
+  $("#app").innerHTML = `<div class="lock card">${tete}${V[mode]}<div id="err" class="small" style="color:var(--r);min-height:18px;margin-top:6px"></div>${pied}</div>`;
   setTimeout(() => $("#pin")?.focus(), 100);
 }
+window.relier = async () => {
+  const pin = $("#pin").value, brut = (location.hash.match(/#join=(.+)/) || ($("#lien")?.value || "").match(/#join=(.+)/) || [])[1];
+  if (!brut) return $("#err").textContent = "Lien manquant";
+  if (pin.length < 6) return $("#err").textContent = "Code trop court";
+  $("#err").textContent = "Connexion…";
+  try {
+    const {u, t} = JSON.parse(dec.decode(unb64(decodeURIComponent(brut))));
+    const ks = await deriver(pin, enc.encode(t)), r = await (await fetch(`${u}?t=${encodeURIComponent(t)}&a=sync`)).json();
+    if (!r.blob) return $("#err").textContent = "Aucun profil trouvé : synchronise d'abord ton autre appareil.";
+    let dist; try { dist = await dechiffrer(r.blob, ks); } catch { return $("#err").textContent = "Code incorrect"; }
+    D = NOUVEAU(); CLES_SYNC.forEach(k => { if (k in dist) k === "energie" ? Object.assign(D.energie, dist.energie) : D[k] = dist[k]; });
+    D.paiements = dist.paiements || []; D.supprimes = dist.supprimes || []; D.gmail = {url: u, token: t}; D.configure = true;
+    D.sync = {majk: dist.majk || {}, hash: {}}; const doc = versDoc(); D.sync.hash = Object.fromEntries(CLES_SYNC.map(k => [k, hsh(doc[k])]));
+    const sel = crypto.getRandomValues(new Uint8Array(16)); localStorage.bm_sel = b64(sel); CLE = await deriver(pin, sel); CLE_SYNC = ks;
+    history.replaceState(null, "", location.pathname); await sauver(); verrouAuto(); ONGLET = "accueil"; rendre();
+  } catch (e) { $("#err").textContent = "Lien invalide ou pas de connexion"; }
+};
+window.ajouterAppareil = async () => {
+  if (!D.gmail?.url) return alert("Relie d'abord ta boîte Gmail (onglet Mails) : c'est elle qui transporte la synchro.");
+  const l = location.origin + location.pathname + "#join=" + encodeURIComponent(b64(enc.encode(JSON.stringify({u: D.gmail.url, t: D.gmail.token}))));
+  try { await navigator.share({title: "Budget Malin", text: "Mon lien d'appareil Budget Malin (ne pas partager)", url: l}); }
+  catch { try { await navigator.clipboard.writeText(l); alert("Lien copié ✅\nOuvre-le sur ton autre appareil, puis entre ton code.\nNe le partage avec personne."); } catch { prompt("Copie ce lien :", l); } }
+};
 window.ouvrir = async () => {
   const pin = $("#pin").value;
   if (!localStorage.bm_data) {
@@ -696,7 +818,7 @@ window.installer = async () => { if (INSTALL) { INSTALL.prompt(); INSTALL = null
 const DEJA_INSTALLE = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
 setInterval(() => CLE && synchro(), 120000);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
-ecranPin();
+ecranPin(location.hash.startsWith("#join=") && !localStorage.bm_data ? "relier" : undefined);
 </script>
 </body>
 </html>
