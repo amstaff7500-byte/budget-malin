@@ -36,7 +36,7 @@ a.lien{display:block;padding:12px;margin:6px 0;background:#f6f8f9;border:1px sol
 a.lien small{display:block;color:var(--g)}
 h2{font-size:16px;margin:2px 0 12px;font-weight:650}
 body.verrou{padding:0!important;background:radial-gradient(circle at 20% 10%,#0f5c4a 0,#0b2a3c 55%,#071c28 100%);min-height:100vh}
-.lock{max-width:400px;margin:0 auto;text-align:center;position:relative;top:50vh;transform:translateY(-50%);border-radius:24px;padding:28px 26px;box-shadow:0 24px 60px #00000055;border:0}
+.lock{max-width:400px;width:calc(100% - 28px);margin:0 auto;text-align:center;position:relative;top:50vh;transform:translateY(-50%);border-radius:24px;padding:28px 26px;box-shadow:0 24px 60px #00000055;border:0}
 .lock img{width:92px;height:92px;border-radius:24px;box-shadow:0 10px 30px #0b2a3c44}
 .slogan{font-size:14px;color:#a37a1f;font-style:italic;margin:2px 0 18px;letter-spacing:.2px}
 @media (max-height:640px){.lock{top:0;transform:none;margin:16px auto}}
@@ -93,8 +93,8 @@ async function dechiffrer(x, cle) {
   return JSON.parse(dec.decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: unb64(x.iv)}, cle, unb64(x.c))));
 }
 async function sauver() {
-  const sel = localStorage.bm_sel;
-  localStorage.bm_data = JSON.stringify(await chiffrer(D, CLE)); if (D.profil?.prenom) localStorage.bm_nom = D.profil.prenom;
+  const sel = LS["sel"];
+  LS["data"] = JSON.stringify(await chiffrer(D, CLE)); if (D.profil?.prenom) LS["nom"] = D.profil.prenom;
   clearTimeout(minSync); minSync = setTimeout(() => synchro(), 4000);
 }
 /* ================= Synchronisation PC <-> téléphone (via mon script Google, chiffrée) ================= */
@@ -127,7 +127,7 @@ async function synchro(silence = true) {
     dedoublonner();
     const doc = versDoc(); et.hash = Object.fromEntries(CLES_SYNC.map(k => [k, hsh(doc[k])])); doc.majk = et.majk;
     await fetch(D.gmail.url, {method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.stringify({t: D.gmail.token, blob: await chiffrer(doc, CLE_SYNC)})});
-    D.sync_le = new Date().toISOString(); localStorage.bm_data = JSON.stringify(await chiffrer(D, CLE));
+    D.sync_le = new Date().toISOString(); LS["data"] = JSON.stringify(await chiffrer(D, CLE));
     if (!silence) alert("Synchronisé ✅"); if (CLE && !document.querySelector("input:focus")) rendre();
   } catch (e) { if (!silence) alert("Synchro impossible : " + e); } finally { enSync = false; }
 }
@@ -159,6 +159,21 @@ document.addEventListener("visibilitychange", () => {   // verrou seulement apr�
   else if (CLE) { verrouAuto(); lireMails(true); synchro(); }
 });
 
+/* ================= Profils sur cet appareil ================= */
+// chaque profil a ses propres données chiffrées : bm_<id>_data, bm_<id>_sel…
+(() => { if (localStorage.bm_data && !localStorage.bm_profils) {          // ancienne version : un seul profil
+  for (const k of ["data", "sel", "nom", "essais", "bloque"]) if (localStorage["bm_" + k] != null) { localStorage["bm_p1_" + k] = localStorage["bm_" + k]; localStorage.removeItem("bm_" + k); }
+  localStorage.bm_profils = JSON.stringify(["p1"]); localStorage.bm_actuel = "p1"; } })();
+const profils = () => JSON.parse(localStorage.bm_profils || "[]");
+const LS = new Proxy({}, {
+  get: (_, k) => localStorage.getItem(`bm_${localStorage.bm_actuel || "p1"}_${k}`) ?? undefined,
+  set: (_, k, v) => { localStorage.setItem(`bm_${localStorage.bm_actuel || "p1"}_${k}`, v); return true; }
+});
+function nouveauProfilId() { const id = "p" + Date.now().toString(36); localStorage.bm_actuel = id; localStorage.bm_profils = JSON.stringify([...profils(), id]); return id; }
+function retirerProfil() {
+  const id = localStorage.bm_actuel; for (const k of ["data", "sel", "nom", "essais", "bloque"]) localStorage.removeItem(`bm_${id}_${k}`);
+  const reste = profils().filter(p => p !== id); localStorage.bm_profils = JSON.stringify(reste); localStorage.bm_actuel = reste[0] || ""; location.reload();
+}
 /* ================= Données ================= */
 const NOUVEAU = () => ({
   profil: {}, revenu: 0, jour_revenu: 27, paiements: [], ordres: [], dettes: [], limites: {Courses: 300, Tabac: 80, Snack: 30, Shopping: 60, Carburant: 80, "Livraison / resto": 50},
@@ -641,7 +656,7 @@ function formProfil(premier) {
       <button class="btn btn2" onclick="config(0)">⚙️ Refaire la configuration (paiements, dettes, énergie, plafonds)</button>
       <button class="btn btn2" onclick="changerPin()">Changer le code</button>
       <div class="small" style="margin:10px 0">🔒 Confidentialité : toutes tes données restent sur ce téléphone, chiffrées avec ton code. Budget Malin n'a aucun serveur et ne voit rien. Si tu effaces l'appli ou oublies ton code, les données sont perdues : pense à exporter une sauvegarde.</div>
-      <button class="btn" style="background:var(--r)" onclick="if(confirm('Tout effacer sur cet appareil ?')){localStorage.clear();location.reload()}">Tout effacer</button></div>`}${premier ? "</main>" : ""}`;
+      <button class="btn" style="background:var(--r)" onclick="if(confirm('Retirer ce profil de cet appareil ? (Il reste sur tes autres appareils s\'il est synchronisé.)'))retirerProfil()">Tout effacer</button></div>`}${premier ? "</main>" : ""}`;
 }
 /* ================= Actions ================= */
 window.fin = async (msg) => { await sauver(); rendre(); };
@@ -707,7 +722,7 @@ window.ajoutDep = async () => { const l = $("#dl").value.trim(), m = +$("#dm").v
 window.corriger = (id, c) => { const p = D.paiements.find(x => x.id === id); D.corrections[marchand(p.sujet)] = c; D.paiements.forEach(x => marchand(x.sujet) === marchand(p.sujet) && x.montant > 0 && (x.cat = c)); fin(); };
 window.suppr = id => { if (confirm("Supprimer ?")) { D.paiements = D.paiements.filter(x => x.id !== id); (D.supprimes ??= []).push(id); fin(); } };
 window.exporter = async () => {
-  const blob = new Blob([JSON.stringify({sel: localStorage.bm_sel, data: JSON.parse(localStorage.bm_data)})], {type: "application/json"});
+  const blob = new Blob([JSON.stringify({sel: LS["sel"], data: JSON.parse(LS["data"])})], {type: "application/json"});
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `budget-malin-${iso(auj())}.bmalin`; a.click();
 };
 window.importer = async f => {
@@ -724,7 +739,7 @@ window.importer = async f => {
   else return alert("Fichier non reconnu");
   if (D.ordres.length) D.configure = true; if (!CLE_SYNC && D.gmail?.token) { const p = prompt("Ton code de l'appli (pour activer la synchro avec le PC)"); if (p) await preparerSync(p); } await sauver(); alert("Import terminé ✅"); rendre();
 };
-window.changerPin = async () => { const p = prompt("Nouveau code (6 chiffres min.)"); if (!p || p.length < 6) return; const sel = crypto.getRandomValues(new Uint8Array(16)); localStorage.bm_sel = b64(sel); CLE = await deriver(p, sel); await sauver(); alert("Code changé ✅"); };
+window.changerPin = async () => { const p = prompt("Nouveau code (6 chiffres min.)"); if (!p || p.length < 6) return; const sel = crypto.getRandomValues(new Uint8Array(16)); LS["sel"] = b64(sel); CLE = await deriver(p, sel); await sauver(); alert("Code changé ✅"); };
 
 /* ================= Mails (via le script Google de l'utilisateur) ================= */
 window.lireMails = async (silence) => {
@@ -766,15 +781,22 @@ window.validerMail = async (i, ok) => {
 /* ================= Verrou ================= */
 function ecranPin(mode) {
   document.body.className = "verrou t-" + (localStorage.bm_theme || "pro");
-  const existe = !!localStorage.bm_data, lien = (location.hash.match(/^#join=(.+)/) || [])[1];
-  mode ??= existe ? "ouvrir" : lien ? "relier" : "accueil";
+  const existe = !!LS["data"], lien = (location.hash.match(/^#join=(.+)/) || [])[1], P = profils().filter(p => localStorage[`bm_${p}_data`]);
+  mode ??= lien ? "relier" : P.length > 1 ? "choisir" : existe ? "ouvrir" : P.length ? (localStorage.bm_actuel = P[0], "ouvrir") : "accueil";
+  if ((mode === "creer" || mode === "relier") && existe) nouveauProfilId();
   const tete = `<img src="icon-512.png" alt=""><h2 style="margin:16px 0 2px;font-size:24px">Budget Malin</h2><div class="slogan">Ton budget prend racine.</div>`;
   const pied = `${DEJA_INSTALLE ? "" : `<button id="inst" class="btn btn2" style="margin-top:14px" onclick="installer()">📲 Installer l'appli sur cet appareil</button>`}
     <div class="small" style="margin-top:16px">🔒 Données chiffrées sur l'appareil • aucun serveur Budget Malin</div>`;
+  const nomDe = p => localStorage[`bm_${p}_nom`] || "Profil";
   const V = {
+    choisir: `<div class="small" style="margin-bottom:14px">Qui es-tu ?</div>
+      ${P.map(p => `<button class="btn btn2" style="display:flex;align-items:center;gap:12px;text-align:left;margin-bottom:8px" onclick="localStorage.bm_actuel='${p}';ecranPin('ouvrir')">
+        <span style="width:36px;height:36px;border-radius:50%;background:var(--v);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700">${esc(nomDe(p)[0] || "?").toUpperCase()}</span>${esc(nomDe(p))}</button>`).join("")}
+      <button class="btn" style="margin-top:6px" onclick="ecranPin('accueil')">＋ Ajouter un profil</button>`,
     accueil: `
       <button class="btn" onclick="ecranPin('creer')">Créer mon profil</button>
-      <button class="btn btn2" style="margin-top:8px" onclick="ecranPin('relier')">J'ai déjà un profil sur un autre appareil</button>`,
+      <button class="btn btn2" style="margin-top:8px" onclick="ecranPin('relier')">J'ai déjà un profil sur un autre appareil</button>
+      ${P.length ? `<button class="btn btn2" style="margin-top:8px;font-size:13px" onclick="ecranPin(${P.length > 1 ? "'choisir'" : "'ouvrir'"})">← Retour</button>` : ""}`,
     creer: `<div class="small">Choisis ton code secret (6 chiffres minimum).<br>Il protège et chiffre tout. Ce sera le même sur tous tes appareils.</div>
       <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="new-password"><input id="pin2" class="pin" type="password" inputmode="numeric" placeholder="confirmer" onkeydown="if(event.key==='Enter')ouvrir()">
       <button class="btn" onclick="ouvrir()">Créer</button><button class="btn btn2" style="margin-top:8px" onclick="ecranPin('accueil')">Retour</button>`,
@@ -782,10 +804,10 @@ function ecranPin(mode) {
       ${lien ? `<div class="al" style="text-align:left">✅ Lien d'appareil reconnu</div>` : `<input id="lien" placeholder="https://…#join=…">`}
       <input id="pin" class="pin" type="password" inputmode="numeric" placeholder="ton code" autocomplete="current-password" onkeydown="if(event.key==='Enter')relier()">
       <button class="btn" onclick="relier()">Retrouver mon profil</button>${existe ? "" : `<button class="btn btn2" style="margin-top:8px" onclick="history.replaceState(null,'',location.pathname);ecranPin('accueil')">Retour</button>`}`,
-    ouvrir: `<div class="small">Bonjour ${esc(localStorage.bm_nom || "")} 👋 — entre ton code</div>
+    ouvrir: `${P.length > 1 ? `<button class="btn btn2" style="width:auto;padding:6px 12px;font-size:13px;margin-bottom:8px" onclick="ecranPin('choisir')">⇄ Changer de profil</button><br>` : ""}<div class="small">Bonjour ${esc(LS["nom"] || "")} 👋 — entre ton code</div>
       <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="current-password" onkeydown="if(event.key==='Enter')ouvrir()">
       <button class="btn" onclick="ouvrir()">Déverrouiller</button>
-      <button class="btn btn2" style="margin-top:8px;font-size:13px" onclick="if(confirm('Retirer ce profil de CET appareil ? (Il reste sur tes autres appareils.)')){localStorage.clear();location.reload()}">Ce n'est pas mon profil</button>`
+      <button class="btn btn2" style="margin-top:8px;font-size:13px" onclick="ecranPin('accueil')">＋ Ajouter un autre profil</button>`
   };
   $("#app").innerHTML = `<div class="lock card">${tete}${V[mode]}<div id="err" class="small" style="color:var(--r);min-height:18px;margin-top:6px"></div>${pied}</div>`;
   setTimeout(() => $("#pin")?.focus(), 100);
@@ -803,7 +825,8 @@ window.relier = async () => {
     D = NOUVEAU(); CLES_SYNC.forEach(k => { if (k in dist) k === "energie" ? Object.assign(D.energie, dist.energie) : D[k] = dist[k]; });
     D.paiements = dist.paiements || []; D.supprimes = dist.supprimes || []; D.gmail = {url: u, token: t}; D.configure = true;
     D.sync = {majk: dist.majk || {}, hash: {}}; const doc = versDoc(); D.sync.hash = Object.fromEntries(CLES_SYNC.map(k => [k, hsh(doc[k])]));
-    const sel = crypto.getRandomValues(new Uint8Array(16)); localStorage.bm_sel = b64(sel); CLE = await deriver(pin, sel); CLE_SYNC = ks;
+    if (!localStorage.bm_actuel || !profils().includes(localStorage.bm_actuel)) { if (!localStorage.bm_actuel) nouveauProfilId(); else localStorage.bm_profils = JSON.stringify([...profils(), localStorage.bm_actuel]); }
+    const sel = crypto.getRandomValues(new Uint8Array(16)); LS["sel"] = b64(sel); CLE = await deriver(pin, sel); CLE_SYNC = ks;
     history.replaceState(null, "", location.pathname); await sauver(); verrouAuto(); ONGLET = "accueil"; rendre();
   } catch (e) { $("#err").textContent = "Lien invalide ou pas de connexion"; }
 };
@@ -815,25 +838,26 @@ window.ajouterAppareil = async () => {
 };
 window.ouvrir = async () => {
   const pin = $("#pin").value;
-  if (!localStorage.bm_data) {
+  if (!LS["data"]) {
     if (pin.length < 6) return $("#err").textContent = "6 chiffres minimum";
     if (pin !== $("#pin2").value) return $("#err").textContent = "Les codes ne correspondent pas";
-    const sel = crypto.getRandomValues(new Uint8Array(16)); localStorage.bm_sel = b64(sel);
+    if (!profils().includes(localStorage.bm_actuel)) { if (!localStorage.bm_actuel) nouveauProfilId(); else localStorage.bm_profils = JSON.stringify([...profils(), localStorage.bm_actuel]); }
+    const sel = crypto.getRandomValues(new Uint8Array(16)); LS["sel"] = b64(sel);
     CLE = await deriver(pin, sel); D = NOUVEAU(); await sauver(); verrouAuto(); return formProfil(true);
   }
-  const attente = +(localStorage.bm_bloque || 0) - Date.now(); if (attente > 0) return $("#err").textContent = `Trop d'essais : attends ${Math.ceil(attente / 1000)} s`;
+  const attente = +(LS["bloque"] || 0) - Date.now(); if (attente > 0) return $("#err").textContent = `Trop d'essais : attends ${Math.ceil(attente / 1000)} s`;
   try {
-    const cle = await deriver(pin, unb64(localStorage.bm_sel)); D = await dechiffrer(JSON.parse(localStorage.bm_data), cle); CLE = cle;
-    D = {...NOUVEAU(), ...D}; localStorage.bm_essais = 0; verrouAuto();
+    const cle = await deriver(pin, unb64(LS["sel"])); D = await dechiffrer(JSON.parse(LS["data"]), cle); CLE = cle;
+    D = {...NOUVEAU(), ...D}; LS["essais"] = 0; verrouAuto();
     D.paiements.forEach(p => { if (p.cat === "Abonnements" && /paypal|ebay/i.test(p.sujet)) p.cat = "Achats en ligne"; });
     if (!D.fix_beo_0812) { const mv = D.paiements.filter(p => p.id.startsWith("csv|beo|") && /EUR|Analyse/.test(p.sujet)).map(p => p.id); D.paiements = D.paiements.filter(p => !mv.includes(p.id)); D.supprimes = [...new Set([...(D.supprimes || []), ...mv])]; D.fix_beo_0812 = true; }
-    if (dedoublonner()) localStorage.bm_data = JSON.stringify(await chiffrer(D, CLE));
+    if (dedoublonner()) LS["data"] = JSON.stringify(await chiffrer(D, CLE));
     await preparerSync(pin); synchro();
     D.profil.prenom ? rendre() : formProfil(true);
     if (D.gmail?.url && (!D.mails_lus || Date.now() - new Date(D.mails_lus) > 3600e3)) lireMails(true);
   } catch {
-    const n = +(localStorage.bm_essais || 0) + 1; localStorage.bm_essais = n;
-    if (n >= 5) localStorage.bm_bloque = Date.now() + 30000 * 2 ** (n - 5);
+    const n = +(LS["essais"] || 0) + 1; LS["essais"] = n;
+    if (n >= 5) LS["bloque"] = Date.now() + 30000 * 2 ** (n - 5);
     $("#err").textContent = "Code incorrect"; $("#pin").value = "";
   }
 };
@@ -843,7 +867,7 @@ window.installer = async () => { if (INSTALL) { INSTALL.prompt(); INSTALL = null
 const DEJA_INSTALLE = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
 setInterval(() => CLE && synchro(), 120000);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
-ecranPin(location.hash.startsWith("#join=") && !localStorage.bm_data ? "relier" : undefined);
+ecranPin(location.hash.startsWith("#join=") && !LS["data"] ? "relier" : undefined);
 </script>
 </body>
 </html>
