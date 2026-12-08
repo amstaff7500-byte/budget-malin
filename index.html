@@ -217,7 +217,7 @@ const LIENS = [
 
 /* ================= Écrans ================= */
 let ONGLET = "accueil";
-const TABS = [["accueil", "🏠", "Accueil"], ["ia", "🤖", "Assistant"], ["depenses", "🧾", "Dépenses"], ["energie", "🔥", "Énergie"], ["dettes", "📉", "Dettes"], ["epargne", "🐷", "Épargne"], ["tel", "📱", "Téléphone"], ["liens", "🔗", "Liens"], ["profil", "👤", "Profil"]];
+const TABS = [["accueil", "🏠", "Accueil"], ["ia", "🤖", "Assistant"], ["depenses", "🧾", "Dépenses"], ["energie", "🔥", "Énergie"], ["dettes", "📉", "Dettes"], ["epargne", "🐷", "Épargne"], ["tel", "📱", "Téléphone"], ["mails", "✉️", "Mails"], ["liens", "🔗", "Liens"], ["profil", "👤", "Profil"]];
 function rendre() {
   $("#app").innerHTML = `<header><h1>Budget Malin</h1><button onclick="verrouiller()" title="Verrouiller">🔒</button></header><main id="m"></main>
   <nav>${TABS.map(([k, i, n]) => `<button class="${k === ONGLET ? "on" : ""}" onclick="ONGLET='${k}';rendre()"><b>${i}</b>${n}</button>`).join("")}</nav>`;
@@ -292,6 +292,14 @@ const ECRANS = {
       `<div class="card"><h2>Mes liens</h2>${D.liens_perso.map((x, i) => `<div class="li"><a href="${esc(x.u)}" target="_blank">${esc(x.n)}</a><button style="border:0;background:none;color:var(--r)" onclick="D.liens_perso.splice(${i},1);fin()">✕</button></div>`).join("")}
       <div class="row"><input id="ln" placeholder="Nom"><input id="lu" placeholder="https://…"></div><button class="btn btn2" onclick="D.liens_perso.push({n:$('#ln').value,u:$('#lu').value});fin()">Ajouter</button></div>`;
   },
+  mails() {
+    const v = D.mails_a_valider || [];
+    $("#m").innerHTML = `<div class="card"><h2>Paiements trouvés dans tes mails</h2><div class="small">${D.mails_lus ? "Dernière lecture : " + new Date(D.mails_lus).toLocaleString("fr-BE") : "Jamais lus"}</div>
+      <button class="btn" onclick="lireMails()">✉️ Lire mes mails maintenant</button></div>
+      <div class="card"><h2>À vérifier (${v.length})</h2>${v.map((m, i) => `<div class="li"><div>${esc(m.de)}<div class="small">${m.date} • ${esc(m.sujet)}</div></div>
+      <div style="text-align:right;white-space:nowrap"><b>${eur(m.montant)}</b><br><button class="btn" style="width:auto;padding:5px 9px" onclick="validerMail(${i},1)">✓</button> <button class="btn btn2" style="width:auto;padding:5px 9px" onclick="validerMail(${i},0)">✕</button></div></div>`).join("") || "Rien à vérifier."}</div>
+      <div class="card"><h2>Tous les mails récents</h2>${(D.mails || []).slice(0, 40).map(m => `<div class="li"><div>${esc(m.sujet)}<div class="small">${m.date} • ${esc(m.de)}</div></div><span>${m.montant ? eur(m.montant) : ""}</span></div>`).join("") || "—"}</div>`;
+  },
   profil() { formProfil(false); }
 };
 const CHAMPS = [["Identité", [["prenom", "Prénom"], ["nom", "Nom"], ["naissance", "Date de naissance", "date"], ["registre", "N° de registre national", "", 1]]],
@@ -310,6 +318,8 @@ function formProfil(premier) {
     ${premier ? `<label>Déjà un fichier profil.json ou budget_data.json ? Importe-le ici :</label><input type="file" accept=".json,.bmalin" onchange="importer(this.files[0]).then(()=>formProfil(true))">` : ""}
     <button class="btn" onclick="enregProfil(${premier})">${premier ? "Continuer" : "Enregistrer"}</button>
     ${premier ? "" : `<div class="card" style="margin-top:12px"><h2>Données</h2>
+      <label>Lien du script Gmail</label><input id="gurl" value="${esc(D.gmail?.url || "")}" placeholder="https://script.google.com/macros/s/…/exec">
+      <button class="btn btn2" onclick="D.gmail={...(D.gmail||{}),url:$('#gurl').value.trim()};fin().then(()=>lireMails())">Enregistrer et lire mes mails</button>
       <button class="btn btn2" onclick="exporter()">📤 Exporter une sauvegarde chiffrée</button>
       <label>Importer une sauvegarde ou le fichier budget_data.json du PC</label><input type="file" accept=".json,.bmalin" onchange="importer(this.files[0])">
       <button class="btn btn2" onclick="changerPin()">Changer le code</button>
@@ -347,12 +357,31 @@ window.importer = async f => {
     ["ordres", "dettes", "limites"].forEach(k => j[k] && (D[k] = j[k])); D.revenu = j.revenu || D.revenu; D.jour_revenu = j.jour_revenu || D.jour_revenu;
     if (j.energie) for (const k of ["gaz", "elec"]) j.energie[k] && Object.assign(D.energie[k], {solde: j.energie[k].solde, par_jour: j.energie[k].par_jour});
     Object.assign(D.corrections, j.ia_corrections || {});
+    if (j.profil) Object.assign(D.profil, j.profil); if (j.gmail) D.gmail = j.gmail;
   } else if (j.profil) { Object.assign(D.profil, j.profil); D.revenu = j.revenu || D.revenu; D.jour_revenu = j.jour_revenu || D.jour_revenu; }
   else return alert("Fichier non reconnu");
   await sauver(); alert("Import terminé ✅"); rendre();
 };
 window.changerPin = async () => { const p = prompt("Nouveau code (6 chiffres min.)"); if (!p || p.length < 6) return; const sel = crypto.getRandomValues(new Uint8Array(16)); localStorage.bm_sel = b64(sel); CLE = await deriver(p, sel); await sauver(); alert("Code changé ✅"); };
 
+/* ================= Mails (via le script Google de l'utilisateur) ================= */
+window.lireMails = async (silence) => {
+  if (!D.gmail?.url) { if (!silence) alert("Colle d'abord le lien du script Gmail (Profil)."); return; }
+  try {
+    const r = await (await fetch(`${D.gmail.url}?t=${encodeURIComponent(D.gmail.token)}&j=45`)).json();
+    if (r.erreur) throw r.erreur;
+    const vus = new Set(D.paiements.map(p => p.id)); D.mails = r.mails; let n = 0;
+    r.mails.forEach(m => { if (m.montant && !vus.has("mail|" + m.id) && !/(rappel|confirm.*virement)/i.test(m.sujet)) {
+      D.mails_a_valider ??= []; if (!D.mails_a_valider.some(x => x.id === m.id) && !(D.mails_ignores || []).includes(m.id)) { D.mails_a_valider.push(m); n++; } } });
+    D.mails_lus = new Date().toISOString(); await sauver(); if (!silence) alert(`${r.mails.length} mail(s) lus, ${n} paiement(s) à vérifier`); if (ONGLET === "mails" || !silence) { ONGLET = "mails"; rendre(); }
+  } catch (e) { if (!silence) alert("Lecture impossible : " + e); }
+};
+window.validerMail = async (i, ok) => {
+  const m = D.mails_a_valider.splice(i, 1)[0];
+  if (ok) { IA.entrainer(); D.paiements.push({id: "mail|" + m.id, date: m.date, sujet: m.de, montant: m.montant, cat: IA.categorie(m.de + " " + m.sujet), src: "mail"}); }
+  else (D.mails_ignores ??= []).push(m.id);
+  fin();
+};
 /* ================= Verrou ================= */
 function ecranPin() {
   const nouveau = !localStorage.bm_data;
@@ -376,6 +405,7 @@ window.ouvrir = async () => {
     const cle = await deriver(pin, unb64(localStorage.bm_sel)); D = await dechiffrer(JSON.parse(localStorage.bm_data), cle); CLE = cle;
     D = {...NOUVEAU(), ...D}; localStorage.bm_essais = 0; verrouAuto();
     D.profil.prenom ? rendre() : formProfil(true);
+    if (D.gmail?.url && (!D.mails_lus || Date.now() - new Date(D.mails_lus) > 3600e3)) lireMails(true);
   } catch {
     const n = +(localStorage.bm_essais || 0) + 1; localStorage.bm_essais = n;
     if (n >= 5) localStorage.bm_bloque = Date.now() + 30000 * 2 ** (n - 5);
