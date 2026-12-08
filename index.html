@@ -35,7 +35,11 @@ label{font-size:13px;color:var(--g)}
 a.lien{display:block;padding:12px;margin:6px 0;background:#f6f8f9;border:1px solid var(--bd);color:var(--t);border-radius:12px;text-decoration:none}
 a.lien small{display:block;color:var(--g)}
 h2{font-size:16px;margin:2px 0 12px;font-weight:650}
-.lock{max-width:380px;margin:8vh auto;text-align:center}.lock img{width:96px;height:96px;border-radius:24px;box-shadow:0 10px 30px #0b2a3c33}
+body.verrou{padding:0!important;background:radial-gradient(circle at 20% 10%,#0f5c4a 0,#0b2a3c 55%,#071c28 100%);min-height:100vh}
+.lock{max-width:400px;margin:0 auto;text-align:center;position:relative;top:50vh;transform:translateY(-50%);border-radius:24px;padding:28px 26px;box-shadow:0 24px 60px #00000055;border:0}
+.lock img{width:92px;height:92px;border-radius:24px;box-shadow:0 10px 30px #0b2a3c44}
+.slogan{font-size:14px;color:#a37a1f;font-style:italic;margin:2px 0 18px;letter-spacing:.2px}
+@media (max-height:640px){.lock{top:0;transform:none;margin:16px auto}}
 .pin{font-size:26px;letter-spacing:10px;text-align:center}
 .bar{height:8px;background:#edf1f3;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--v)}
 .hero{background:linear-gradient(135deg,#0b2a3c,#0f5c4a);color:#fff;border-radius:20px;padding:18px;margin-bottom:14px;box-shadow:0 8px 24px #0b2a3c33}
@@ -759,14 +763,14 @@ window.validerMail = async (i, ok) => {
 };
 /* ================= Verrou ================= */
 function ecranPin(mode) {
-  document.body.className = "t-" + (localStorage.bm_theme || "pro");
+  document.body.className = "verrou t-" + (localStorage.bm_theme || "pro");
   const existe = !!localStorage.bm_data, lien = (location.hash.match(/^#join=(.+)/) || [])[1];
   mode ??= existe ? "ouvrir" : lien ? "relier" : "accueil";
-  const tete = `<img src="icon-512.png" alt=""><h2 style="margin:18px 0 4px;font-size:22px">Budget Malin</h2>`;
+  const tete = `<img src="icon-512.png" alt=""><h2 style="margin:16px 0 2px;font-size:24px">Budget Malin</h2><div class="slogan">Ton budget prend racine.</div>`;
   const pied = `${DEJA_INSTALLE ? "" : `<button id="inst" class="btn btn2" style="margin-top:14px" onclick="installer()">📲 Installer l'appli sur cet appareil</button>`}
     <div class="small" style="margin-top:16px">🔒 Données chiffrées sur l'appareil • aucun serveur Budget Malin</div>`;
   const V = {
-    accueil: `<div class="small" style="margin-bottom:18px">Ton budget, clair et sous contrôle.</div>
+    accueil: `
       <button class="btn" onclick="ecranPin('creer')">Créer mon profil</button>
       <button class="btn btn2" style="margin-top:8px" onclick="ecranPin('relier')">J'ai déjà un profil sur un autre appareil</button>`,
     creer: `<div class="small">Choisis ton code secret (6 chiffres minimum).<br>Il protège et chiffre tout. Ce sera le même sur tous tes appareils.</div>
