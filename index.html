@@ -109,16 +109,22 @@ function dedoublonner() {
   const L = [...D.paiements].sort((a, b) => rang(a) - rang(b)), garde = [], vire = [];
   for (const p of L) {
     const dbl = garde.find(q => Math.abs(q.montant - p.montant) < .01 && Math.abs(jours(new Date(q.date), new Date(p.date))) <= 1
-      && !(rang(q) === 0 && rang(p) === 0) && (marchand(q.sujet) === marchand(p.sujet) || q.cat === p.cat));
+      && !(rang(q) === 0 && rang(p) === 0) && (marchand(q.sujet) === marchand(p.sujet) || q.cat === p.cat || rang(q) === 0));
     dbl ? vire.push(p.id) : garde.push(p);
   }
   if (vire.length) { D.paiements = D.paiements.filter(p => !vire.includes(p.id)); D.supprimes = [...new Set([...(D.supprimes || []), ...vire])]; }
   return vire.length;
 }
+/* solde estimé du compteur : dernier solde connu − consommation depuis */
+const soldeE = k => { const e = D.energie[k]; if (!e.date) return +e.solde || 0; const nj = Math.max(0, (Date.now() - new Date(e.date)) / 864e5); return Math.round(((+e.solde || 0) - (e.par_jour || 0) * nj) * 100) / 100; };
 const preparerSync = async pin => { if (D?.gmail?.token) CLE_SYNC = await deriver(pin, enc.encode(D.gmail.token)); };
-let minuteur; const verrouAuto = () => { clearTimeout(minuteur); minuteur = setTimeout(() => { CLE = null; D = null; ecranPin(); }, 5 * 60000); };
+let minuteur, cacheLe = 0; const verrouAuto = () => { clearTimeout(minuteur); minuteur = setTimeout(() => { CLE = null; D = null; ecranPin(); }, 15 * 60000); };
 ["click", "keydown", "touchstart"].forEach(e => addEventListener(e, () => CLE && verrouAuto()));
-document.addEventListener("visibilitychange", () => { if (document.hidden && CLE) { CLE = null; D = null; ecranPin(); } });
+document.addEventListener("visibilitychange", () => {   // verrou seulement après 5 min passées hors de l'appli
+  if (document.hidden) cacheLe = Date.now();
+  else if (CLE && cacheLe && Date.now() - cacheLe > 5 * 60000) { CLE = null; D = null; ecranPin(); }
+  else if (CLE) { verrouAuto(); lireMails(true); synchro(); }
+});
 
 /* ================= Données ================= */
 const NOUVEAU = () => ({
@@ -234,7 +240,7 @@ const IA = {
     }
     if (pv.finPrevue < 0) al.push(["Risque de découvert", `il manquera ~${Math.round(-pv.finPrevue)} € avant le ${pv.fin.toLocaleDateString("fr-BE")}`, 1]);
     pv.avenir.filter(([d]) => jours(t, d) <= 3).forEach(([d, o]) => al.push(["Prélèvement proche", `${o.nom} : ${eur(+o.montant)} le ${d.toLocaleDateString("fr-BE")}`]));
-    if (D.energie.budget !== false) for (const k of ["gaz", "elec"].filter(k => D.energie[k].date || D.energie[k].solde)) { const e = D.energie[k], j = e.solde / Math.max(e.par_jour, .01); if (j < 3) al.push([`Compteur ${k}`, e.solde <= 0 ? `sur le crédit de secours (${eur(e.solde)}) → recharger` : `plus que ~${Math.floor(j)} jour(s)`, e.solde <= 0]); }
+    if (D.energie.budget !== false) for (const k of ["gaz", "elec"].filter(k => D.energie[k].date || D.energie[k].solde)) { const e = {...D.energie[k], solde: soldeE(k)}, j = e.solde / Math.max(e.par_jour, .01); if (j < 3) al.push([`Compteur ${k}`, e.solde <= 0 ? `sur le crédit de secours (${eur(e.solde)}) → recharger` : `plus que ~${Math.floor(j)} jour(s)`, e.solde <= 0]); }
     return al;
   },
   finDettes() {
@@ -263,7 +269,7 @@ const IA = {
     const d = auj(); if (a.hier) d.setDate(d.getDate() - 1);
     const nom = {gaz: "gaz", elec: "électricité"};
     if (a.t === "recharge" || a.t === "solde") {
-      const e = D.energie[a.k], avant = e.solde, nv = a.t === "recharge" ? Math.round((e.solde + a.mt) * 100) / 100 : a.mt;
+      const e = D.energie[a.k], avant = soldeE(a.k), nv = a.t === "recharge" ? Math.round((avant + a.mt) * 100) / 100 : a.mt;
       if (e.date && a.t === "solde") { const nj = (Date.now() - new Date(e.date)) / 864e5; if (nj > .5) { const c = (avant + (e.rech || 0) - nv) / nj; if (c > 0 && c < 20) e.par_jour = Math.round((e.par_jour * 2 + c) / 3 * 100) / 100; } }
       e.solde = nv; e.date = new Date().toISOString(); e.rech = a.t === "recharge" ? (e.rech || 0) + a.mt : 0;
       if (a.t === "recharge") D.paiements.push({id: "m" + Date.now(), date: iso(d), sujet: `Recharge compteur ${nom[a.k]}`, montant: a.mt, cat: "Énergie", src: "manuel"});
@@ -290,7 +296,7 @@ const IA = {
         pj < pv.rythme ? `⚠️ Possible, mais il ne resterait que ${eur(pj)}/jour (tu dépenses ${eur(pv.rythme)}/jour en moyenne). Mieux vaut attendre le ${pv.fin.toLocaleDateString("fr-BE")}.` :
         `✅ Oui : il te resterait ${eur(apres)}, soit ${eur(pj)}/jour.`;
     }
-    if (/gaz|elec|compteur|energie/.test(q)) return ["gaz", "elec"].map(k => { const e = D.energie[k], j = e.solde / Math.max(e.par_jour, .01); return `${k === "gaz" ? "🔥 Gaz" : "⚡ Élec"} : ${eur(e.solde)} → ≈ ${Math.max(0, Math.floor(j))} jour(s) à ${eur(e.par_jour)}/j. Pour tenir jusqu'au ${pv.fin.toLocaleDateString("fr-BE")} : recharger ~${Math.max(0, Math.ceil(e.par_jour * pv.nj - e.solde))} €.`; }).join("\n");
+    if (/gaz|elec|compteur|energie/.test(q)) return ["gaz", "elec"].map(k => { const e = {...D.energie[k], solde: soldeE(k)}, j = e.solde / Math.max(e.par_jour, .01); return `${k === "gaz" ? "🔥 Gaz" : "⚡ Élec"} : ${eur(e.solde)} → ≈ ${Math.max(0, Math.floor(j))} jour(s) à ${eur(e.par_jour)}/j. Pour tenir jusqu'au ${pv.fin.toLocaleDateString("fr-BE")} : recharger ~${Math.max(0, Math.ceil(e.par_jour * pv.nj - e.solde))} €.`; }).join("\n");
     if (/moyenne|habitude|par semaine|par mois/.test(q)) { const o = this.depenses(new Date(+auj() - 30 * 864e5)), t = o.reduce((s, p) => s + p.montant, 0); return `Sur 30 jours : ${eur(t)} dépensés (${eur(t / 30)}/jour, ${eur(t / 30 * 7)}/semaine), tout compris.`; }
     if (/peux.*depenser|reste|dispo|par jour|tenir/.test(q)) return `Jusqu'au ${pv.fin.toLocaleDateString("fr-BE")} (${pv.nj} j) : ${eur(pv.dispo)} après prélèvements (${eur(pv.fixe)}).\nSoit ${eur(pv.parJour)} par jour. À ton rythme (${eur(pv.rythme)}/j), tu finirais à ${Math.round(pv.finPrevue)} €.`;
     if (/prelev|ordre|a venir|prochain/.test(q)) return pv.avenir.length ? "Prélèvements à venir :\n" + pv.avenir.map(([d, o]) => `• ${d.toLocaleDateString("fr-BE")} : ${o.nom} — ${eur(+o.montant)}`).join("\n") : "Aucun prélèvement avant le prochain revenu.";
@@ -381,7 +387,7 @@ const ECRANS = {
     const h = new Date().getHours(), salut = h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
     const depJour = IA.depenses(new Date(t.getFullYear(), t.getMonth(), t.getDate())).reduce((s, p) => s + p.montant, 0);
     const pct = Math.max(0, Math.min(1, pv.parJour > 0 ? 1 - depJour / pv.parJour : 0)), C = 2 * Math.PI * 52;
-    const prochain = pv.avenir[0], g = D.energie.gaz, e = D.energie.elec;
+    const prochain = pv.avenir[0], g = {...D.energie.gaz, solde: soldeE("gaz")}, e = {...D.energie.elec, solde: soldeE("elec")};
     const jg = Math.max(0, Math.floor(g.solde / Math.max(g.par_jour, .01))), je = Math.max(0, Math.floor(e.solde / Math.max(e.par_jour, .01)));
     const dettes = D.dettes.reduce((s, x) => s + +x.montant, 0), nbMails = (D.mails_a_valider || []).length;
     const graves = al.filter(x => x[2]), autres = al.filter(x => !x[2]);
@@ -434,7 +440,7 @@ const ECRANS = {
       <button class="btn btn2" onclick="D.ordres.push({nom:$('#on').value,montant:+$('#om').value,jour:+$('#oj').value});fin()">Ajouter l'ordre</button></div>`;
   },
   energie() {
-    $("#m").innerHTML = ["gaz", "elec"].map(k => { const e = D.energie[k], j = e.solde / Math.max(e.par_jour, .01); return `<div class="card"><h2>${k === "gaz" ? "🔥 Gaz" : "⚡ Électricité"}</h2>
+    $("#m").innerHTML = ["gaz", "elec"].map(k => { const e = {...D.energie[k], solde: soldeE(k)}, j = e.solde / Math.max(e.par_jour, .01); return `<div class="card"><h2>${k === "gaz" ? "🔥 Gaz" : "⚡ Électricité"}</h2>
       <div class="big ${e.solde <= 0 ? "neg" : ""}">${eur(e.solde)}</div><div class="small">≈ ${Math.max(0, Math.floor(j))} jour(s) à ${eur(e.par_jour)}/jour</div>
       <div class="row"><input id="r${k}" type="number" step="0.01" inputmode="decimal" placeholder="Recharge €"><button class="btn" onclick="agirTxt('recharge ${k} '+$('#r${k}').value)">Recharger</button></div>
       <div class="row"><input id="s${k}" type="number" step="0.01" inputmode="decimal" placeholder="Solde lu sur le compteur"><button class="btn btn2" onclick="agirTxt('solde ${k} '+$('#s${k}').value)">Mettre à jour</button></div></div>`; }).join("") +
@@ -502,7 +508,8 @@ const ECRANS = {
     const v = D.mails_a_valider || [];
     $("#m").innerHTML = `<div class="card"><h2>Paiements trouvés dans tes mails</h2><div class="small">${D.mails_lus ? "Dernière lecture : " + new Date(D.mails_lus).toLocaleString("fr-BE") : "Jamais lus"}</div>
       <button class="btn" onclick="lireMails()">✉️ Lire mes mails maintenant</button></div>
-      <div class="card"><h2>À vérifier (${v.length})</h2>${v.map((m, i) => `<div class="li"><div>${esc(m.de)}<div class="small">${m.date} • ${esc(m.sujet)}</div></div>
+      <div class="card"><h2>Ajoutés automatiquement</h2><div class="small">Touche ✕ si l'un d'eux n'est pas une vraie dépense.</div>${D.paiements.filter(p => p.src === "mail").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 25).map(p => `<div class="li"><div>${esc(p.sujet)}<div class="small">${p.date} • ${esc(p.detail || p.cat)}</div></div><span style="white-space:nowrap">${eur(p.montant)} <button style="border:0;background:none;color:var(--r)" onclick="suppr('${p.id}')">✕</button></span></div>`).join("") || "—"}</div>
+      <div class="card" style="${v.length ? "" : "display:none"}"><h2>À vérifier (${v.length})</h2>${v.map((m, i) => `<div class="li"><div>${esc(m.de)}<div class="small">${m.date} • ${esc(m.sujet)}</div></div>
       <div style="text-align:right;white-space:nowrap"><b>${eur(m.montant)}</b><br><button class="btn" style="width:auto;padding:5px 9px" onclick="validerMail(${i},1)">✓</button> <button class="btn btn2" style="width:auto;padding:5px 9px" onclick="validerMail(${i},0)">✕</button></div></div>`).join("") || "Rien à vérifier."}</div>
       <div class="card"><h2>Tous les mails récents</h2>${(D.mails || []).slice(0, 40).map(m => `<div class="li"><div>${esc(m.sujet)}<div class="small">${m.date} • ${esc(m.de)}</div></div><span>${m.montant ? eur(m.montant) : ""}</span></div>`).join("") || "—"}</div>`;
   },
@@ -615,14 +622,31 @@ window.changerPin = async () => { const p = prompt("Nouveau code (6 chiffres min
 
 /* ================= Mails (via le script Google de l'utilisateur) ================= */
 window.lireMails = async (silence) => {
-  if (!D.gmail?.url) { if (!silence) alert("Colle d'abord le lien du script Gmail (Profil)."); return; }
+  if (!D.gmail?.url) { if (!silence) { ONGLET = "mails"; rendre(); } return; }
   try {
     const r = await (await fetch(`${D.gmail.url}?t=${encodeURIComponent(D.gmail.token)}&j=45`)).json();
     if (r.erreur) throw r.erreur;
-    const vus = new Set(D.paiements.map(p => p.id)); D.mails = r.mails; let n = 0;
-    r.mails.forEach(m => { if (m.montant && !vus.has("mail|" + m.id) && !/dumez/i.test(m.de) && !/(rappel|confirm.*virement|rembours|offert|promo|surprise|bienvenue|budget malin|demande)/i.test(m.sujet)) {
-      D.mails_a_valider ??= []; if (!D.mails_a_valider.some(x => x.id === m.id) && !(D.mails_ignores || []).includes(m.id)) { D.mails_a_valider.push(m); n++; } } });
-    D.mails_lus = new Date().toISOString(); await sauver(); if (!silence) alert(`${r.mails.length} mail(s) lus, ${n} paiement(s) à vérifier`); if (ONGLET === "mails" || !silence) { ONGLET = "mails"; rendre(); }
+    D.mails = r.mails; D.mails_traites ??= []; IA.entrainer(); let n = 0, nr = 0;
+    for (const m of r.mails) {
+      if (D.mails_traites.includes(m.id)) continue; D.mails_traites.push(m.id);
+      if (!m.montant || /dumez/i.test(m.de) || new RegExp(norm(D.profil.nom || "§§"), "i").test(norm(m.de))) continue;
+      if (/(rappel|rembours|offert|promo|surprise|bienvenue|budget malin|demande|avantage|decouvr|nouveaute|% )/i.test(norm(m.sujet))) continue;
+      if (D.paiements.some(p => p.id === "mail|" + m.id) || (D.supprimes || []).includes("mail|" + m.id)) continue;
+      const ores = /ores/i.test(m.de) && /paiement|recharg/i.test(norm(m.sujet));
+      if (ores) {   // recharge du compteur : on sait quel compteur grâce au code EAN
+        const ean = (m.sujet.match(/\d{18}/) || [""])[0]; D.ean ??= {};
+        if (ean && !D.ean[ean]) { const r2 = prompt(`Recharge Ores de ${eur(m.montant)} du ${m.date} (compteur ...${ean.slice(-6)}).\nC'est le GAZ ou l'ÉLECTRICITÉ ? (tape g ou e)`, "g"); D.ean[ean] = /^e/i.test(r2 || "") ? "elec" : "gaz"; }
+        const k = D.ean[ean] || "gaz", e = D.energie[k];
+        if (!e.date || m.date >= e.date.slice(0, 10)) { e.solde = Math.round((soldeE(k) + m.montant) * 100) / 100; e.date = new Date().toISOString(); }
+        D.paiements.push({id: "mail|" + m.id, date: m.date, sujet: `Recharge Ores ${k === "gaz" ? "gaz" : "électricité"}`, montant: m.montant, cat: "Énergie", src: "mail"}); nr++;
+      } else if (/paiement|paye|ticket|commande|virement|prelev|domicil|facture|recu|achat|payment|receipt/i.test(norm(m.sujet))) {
+        D.paiements.push({id: "mail|" + m.id, date: m.date, sujet: m.de.slice(0, 40), montant: m.montant, cat: IA.categorie(m.de + " " + m.sujet), src: "mail", detail: m.sujet}); n++;
+      }
+    }
+    D.mails_traites = D.mails_traites.slice(-500); const dbl = dedoublonner();
+    D.mails_lus = new Date().toISOString(); await sauver();
+    if (!silence) alert(`${r.mails.length} mail(s) lus : ${n} paiement(s) et ${nr} recharge(s) ajoutés${dbl ? `, ${dbl} doublon(s) évité(s)` : ""}`);
+    if (CLE && !document.querySelector("input:focus")) rendre();
   } catch (e) { if (!silence) alert("Lecture impossible : " + e); }
 };
 window.validerMail = async (i, ok) => {
