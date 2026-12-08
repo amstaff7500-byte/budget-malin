@@ -124,7 +124,7 @@ async function synchro(silence = true) {
       (distant.paiements || []).forEach(p => { if (!connus.has(p.id)) D.paiements.push(p); });
       D.paiements = D.paiements.filter(p => !sup.has(p.id));
     }
-    dedoublonner();
+    dedoublonner(); appliquerDettes();
     const doc = versDoc(); et.hash = Object.fromEntries(CLES_SYNC.map(k => [k, hsh(doc[k])])); doc.majk = et.majk;
     await fetch(D.gmail.url, {method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.stringify({t: D.gmail.token, blob: await chiffrer(doc, CLE_SYNC)})});
     D.sync_le = new Date().toISOString(); LS["data"] = JSON.stringify(await chiffrer(D, CLE));
@@ -143,6 +143,37 @@ function dedoublonner() {
   }
   if (vire.length) { D.paiements = D.paiements.filter(p => !vire.includes(p.id)); D.supprimes = [...new Set([...(D.supprimes || []), ...vire])]; }
   return vire.length;
+}
+/* ================= Rapprochement avec la banque ================= */
+const MOTS_VIDES = new Set(["huissier", "ordre", "permanent", "virement", "dossiers", "dossier", "retard", "recharge", "loyer", "rendu", "credit", "ville", "region", "taxe", "taxes", "tournai", "finances", "wallonne", "circulation", "cession", "creance", "paiement", "instantane"]);
+const jetons = (...t) => [...new Set(t.filter(Boolean).flatMap(x => norm(x).replace(/[()\d+]/g, " ").split(/[\s,/.-]+/)).filter(w => w.length > 3 && !MOTS_VIDES.has(w)))];
+const bancaire = p => p.montant > 0 && (p.id.startsWith("csv|") || p.id.startsWith("mail|") || p.src === "mail");
+// un ordre permanent est-il déjà passé sur le compte pendant la période ?
+function statutOrdre(o, deb) {
+  const J = jetons(o.nom, o.cle);
+  const p = D.paiements.filter(p => bancaire(p) && new Date(p.date + "T12:00") >= deb && Math.abs(p.montant - o.montant) <= 1)
+    .find(p => J.some(j => norm(p.sujet + " " + (p.detail || "")).includes(j)));
+  return p ? p.date : null;
+}
+// chaque paiement bancaire à un huissier/créancier fait baisser la dette correspondante (une seule fois)
+function appliquerDettes() {
+  let n = 0;
+  const groupes = {};
+  D.dettes.forEach(x => { const k = norm(x.cle || x.huissier || x.creancier || ""); (groupes[k] ??= []).push(x); });
+  for (const [k, liste] of Object.entries(groupes)) {
+    const J = jetons(...liste.flatMap(x => [x.cle, x.huissier && x.huissier !== "-" ? x.huissier : x.creancier]));
+    if (!J.length) continue;
+    for (const p of D.paiements.filter(bancaire)) {
+      if (!J.some(j => norm(p.sujet + " " + (p.detail || "")).includes(j))) continue;
+      for (const x of liste) {
+        x.payes ??= [];
+        if (x.payes.includes(p.id) || (x.depuis && p.date <= x.depuis)) continue;
+        const part = x.part || 1 / liste.length;
+        x.montant = Math.max(0, Math.round((x.montant - p.montant * part) * 100) / 100); x.payes.push(p.id); n++;
+      }
+    }
+  }
+  return n;
 }
 /* tarif social fédéral CREG, 4e trimestre 2026 (c€/kWh TVA 6 % comprise) */
 const TARIF_SOCIAL = {periode: "01/10 au 31/12/2026", elec: 26.851, gaz: 6.082};
@@ -234,7 +265,7 @@ const IA = {
     const avenir = []; for (let d = new Date(+t + 864e5); d < fin; d = new Date(+d + 864e5))
       D.ordres.forEach(o => { if (+o.jour === d.getDate() && (!o.debut || iso(d) >= o.debut)) avenir.push([new Date(d), o]); });
     for (let d = new Date(deb); d <= t; d = new Date(+d + 864e5)) D.ordres.forEach(o => {
-      if (+o.jour === d.getDate() && (!o.debut || iso(d) >= o.debut) && !D.paiements.some(p => p.montant > 0 && new Date(p.date + "T12:00") >= deb && Math.abs(p.montant - o.montant) < 1)) avenir.push([new Date(d), {...o, nom: o.nom + " (pas encore vu sur le compte)"}]);
+      if (+o.jour === d.getDate() && (!o.debut || iso(d) >= o.debut) && !statutOrdre(o, deb)) avenir.push([new Date(d), {...o, nom: o.nom + " (pas encore vu sur le compte)"}]);
     });
     avenir.sort((a, b) => a[0] - b[0]);
     const fixe = avenir.reduce((s, [, o]) => s + +o.montant, 0), nj = Math.max(jours(t, fin), 1);
@@ -530,7 +561,7 @@ const ECRANS = {
       <div class="card"><h2>Opérations</h2><div class="small">Touche une catégorie pour la corriger : l'IA retient le magasin.</div>
       ${l.map(p => `<div class="li"><div>${esc(p.sujet)}<div class="small">${p.date} • <select style="width:auto;padding:2px;margin:0;font-size:12px" onchange="corriger('${p.id}',this.value)">${cats.map(c => `<option ${c === p.cat ? "selected" : ""}>${c}</option>`).join("")}</select></div></div>
       <div style="text-align:right">${p.montant < 0 ? "+" + eur(-p.montant) : eur(p.montant)}<br><button style="border:0;background:none;color:var(--r)" onclick="suppr('${p.id}')">✕</button></div></div>`).join("")}</div>
-      <div class="card"><h2>Ordres permanents</h2>${D.ordres.map((o, i) => `<div class="li"><span>${esc(o.nom)} <span class="small">le ${o.jour}</span></span><span>${eur(+o.montant)} <button style="border:0;background:none;color:var(--r)" onclick="D.ordres.splice(${i},1);fin()">✕</button></span></div>`).join("")}
+      <div class="card"><h2>Ordres permanents</h2>${D.ordres.map((o, i) => { const pd = statutOrdre(o, IA.periode()[0]); return `<div class="li"><span>${esc(o.nom)} <span class="small">le ${o.jour}</span><div class="small" style="color:${pd ? "var(--v)" : "var(--o)"}">${pd ? `✓ payé le ${pd.slice(8)}/${pd.slice(5, 7)}` : "⏳ pas encore passé ce mois"}</div></span><span>${eur(+o.montant)} <button style="border:0;background:none;color:var(--r)" onclick="D.ordres.splice(${i},1);fin()">✕</button></span></div>`; }).join("")}
       <div class="row"><input id="on" placeholder="Nom"><input id="om" type="number" placeholder="€"><input id="oj" type="number" placeholder="Jour" min="1" max="31"></div>
       <button class="btn btn2" onclick="D.ordres.push({nom:$('#on').value,montant:+$('#om').value,jour:+$('#oj').value});fin()">Ajouter l'ordre</button></div>`;
   },
@@ -548,7 +579,7 @@ const ECRANS = {
         <button class="btn btn2" onclick="D.energie.tarifs={...(D.energie.tarifs||{}),elec:+$('#te').value||0,gaz:+$('#tg').value||0,social_actif:$('#ts').checked};fin()">Enregistrer</button></div>`;
   },
   dettes() {
-    $("#m").innerHTML = `<div class="card"><h2>Total : ${eur(D.dettes.reduce((s, x) => s + +x.montant, 0))}</h2>${IA.finDettes().map(([x, t], i) => `<div class="li"><div>${esc(x.creancier)}<div class="small">${esc(x.huissier)} • ${esc(x.ref)} • ${t}</div></div>
+    $("#m").innerHTML = `<div class="card"><h2>Total : ${eur(D.dettes.reduce((s, x) => s + +x.montant, 0))}</h2>${IA.finDettes().map(([x, t], i) => `<div class="li"><div>${esc(x.creancier)}<div class="small">${esc(x.huissier)} • ${esc(x.ref)} • ${t}</div>${(x.payes || []).length ? `<div class="small" style="color:var(--v)">✓ ${x.payes.length} paiement(s) déduit(s) automatiquement</div>` : ""}</div>
       <div style="text-align:right">${eur(+x.montant)}<br><input style="width:90px;padding:4px;font-size:13px" type="number" step="0.01" value="${x.montant}" onchange="D.dettes[${i}].montant=+this.value;fin()"></div></div>`).join("")}</div>
       <div class="card"><h2>Ajouter une dette</h2><input id="xc" placeholder="Créancier"><div class="row"><input id="xh" placeholder="Huissier"><input id="xr" placeholder="Dossier"></div>
       <div class="row"><input id="xm" type="number" placeholder="Montant €"><input id="xe" type="number" placeholder="€ / mois"></div>
@@ -766,7 +797,7 @@ window.lireMails = async (silence) => {
         D.paiements.push({id: "mail|" + m.id, date: m.date, sujet: m.de.slice(0, 40), montant: m.montant, cat: IA.categorie(m.de + " " + m.sujet), src: "mail", detail: m.sujet}); n++;
       }
     }
-    D.mails_traites = D.mails_traites.slice(-500); const dbl = dedoublonner();
+    D.mails_traites = D.mails_traites.slice(-500); const dbl = dedoublonner(); appliquerDettes();
     D.mails_lus = new Date().toISOString(); await sauver();
     if (!silence) alert(`${r.mails.length} mail(s) lus : ${n} paiement(s) et ${nr} recharge(s) ajoutés${dbl ? `, ${dbl} doublon(s) évité(s)` : ""}`);
     if (CLE && !document.querySelector("input:focus")) rendre();
@@ -851,7 +882,7 @@ window.ouvrir = async () => {
     D = {...NOUVEAU(), ...D}; LS["essais"] = 0; verrouAuto();
     D.paiements.forEach(p => { if (p.cat === "Abonnements" && /paypal|ebay/i.test(p.sujet)) p.cat = "Achats en ligne"; });
     if (!D.fix_beo_0812) { const mv = D.paiements.filter(p => p.id.startsWith("csv|beo|") && /EUR|Analyse/.test(p.sujet)).map(p => p.id); D.paiements = D.paiements.filter(p => !mv.includes(p.id)); D.supprimes = [...new Set([...(D.supprimes || []), ...mv])]; D.fix_beo_0812 = true; }
-    if (dedoublonner()) LS["data"] = JSON.stringify(await chiffrer(D, CLE));
+    if (dedoublonner() + appliquerDettes()) LS["data"] = JSON.stringify(await chiffrer(D, CLE));
     await preparerSync(pin); synchro();
     D.profil.prenom ? rendre() : formProfil(true);
     if (D.gmail?.url && (!D.mails_lus || Date.now() - new Date(D.mails_lus) > 3600e3)) lireMails(true);
