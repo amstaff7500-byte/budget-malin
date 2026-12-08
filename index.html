@@ -69,7 +69,7 @@ async function sauver() {
   clearTimeout(minSync); minSync = setTimeout(() => synchro(), 4000);
 }
 /* ================= Synchronisation PC <-> téléphone (via mon script Google, chiffrée) ================= */
-const CLES_SYNC = ["profil", "revenu", "jour_revenu", "ordres", "dettes", "limites", "energie", "epargne", "corrections", "telephones", "liens_perso"];
+const CLES_SYNC = ["solde_reel", "profil", "revenu", "jour_revenu", "ordres", "dettes", "limites", "energie", "epargne", "corrections", "telephones", "liens_perso"];
 let CLE_SYNC = null, minSync = null, enSync = false;
 const hsh = v => { const s = JSON.stringify(v ?? null); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return String(h); };
 function versDoc() {
@@ -183,7 +183,10 @@ const IA = {
       if (+o.jour === d.getDate() && (!o.debut || iso(d) >= o.debut) && !D.paiements.some(p => p.montant > 0 && new Date(p.date + "T12:00") >= deb && Math.abs(p.montant - o.montant) < 1)) avenir.push([new Date(d), {...o, nom: o.nom + " (pas encore vu sur le compte)"}]);
     });
     avenir.sort((a, b) => a[0] - b[0]);
-    const fixe = avenir.reduce((s, [, o]) => s + +o.montant, 0), nj = Math.max(jours(t, fin), 1), dispo = rent - sorties - fixe;
+    const fixe = avenir.reduce((s, [, o]) => s + +o.montant, 0), nj = Math.max(jours(t, fin), 1);
+    let dispo = rent - sorties - fixe;
+    const sr = D.solde_reel; // solde lu sur le compte : bien plus fiable que le calcul
+    if (sr && new Date(sr.date + "T12:00") >= deb) dispo = +sr.montant - this.depenses(new Date(+new Date(sr.date + "T12:00") + 864e5)).reduce((s, p) => s + p.montant, 0) - fixe;
     const var30 = this.depenses(new Date(+t - 30 * 864e5)).filter(p => !["Loyer", "Ordres / virements", "Énergie", "Extra (hors budget)"].includes(p.cat));
     const rythme = var30.reduce((s, p) => s + p.montant, 0) / 30;
     return {deb, fin, nj, dispo, parJour: dispo / nj, rythme, finPrevue: dispo - rythme * nj, avenir, fixe};
@@ -398,7 +401,8 @@ const ECRANS = {
         <button onclick="ONGLET='ia';rendre()"><b>🤖</b>Assistant</button></div>
       ${graves.map(([a, b]) => `<div class="al r"><b>⚠️ ${esc(a)}</b><br>${esc(b)}</div>`).join("")}
       <div class="tuiles">
-        ${tuile("💶", "Disponible", eur(pv.dispo), "après prélèvements", "depenses", pv.dispo < 0)}
+        <div class="tuile" onclick="soldeReel()"><div class="ti">💶</div><div class="small">Disponible</div><div class="tv ${pv.dispo < 0 ? "neg" : ""}">${eur(pv.dispo)}</div>
+          <div class="small">${D.solde_reel ? `compte ${eur(+D.solde_reel.montant)} le ${D.solde_reel.date.slice(8)}/${D.solde_reel.date.slice(5, 7)}` : "👉 touche pour entrer ton solde"}</div></div>
         ${tuile("📅", "Prochain prélèvement", prochain ? eur(+prochain[1].montant) : "—", prochain ? `${esc(prochain[1].nom).slice(0, 22)} • ${prochain[0].toLocaleDateString("fr-BE", {day: "numeric", month: "short"})}` : "rien avant le revenu", "depenses")}
         ${D.energie.budget !== false ? tuile("🔥", "Gaz", eur(g.solde), `≈ ${jg} jour(s)`, "energie", jg < 3) + tuile("⚡", "Électricité", eur(e.solde), `≈ ${je} jour(s)`, "energie", je < 3) : ""}
         ${(() => { const es = IA.estimation(); return tuile("🗓️", "Factures mois prochain", eur(es.total), es.solde >= 0 ? `reste ~${Math.round(es.solde)} €` : `manque ~${Math.round(-es.solde)} €`, "estim", es.solde < 0); })()}
@@ -570,6 +574,11 @@ window.sauveEtape = e => {
 };
 window.finConfig = async () => { D.configure = true; await sauver(); ONGLET = "accueil"; rendre(); };
 window.agirTxt = async t => { const a = IA.comprendre(t); if (!a) return alert("Montant manquant"); const r = IA.agir(a); await sauver(); rendre(); return r; };
+window.soldeReel = async () => {
+  const v = prompt("Solde actuel de ton compte (lu dans l'appli de ta banque), en € :", D.solde_reel?.montant ?? "");
+  if (v === null || v === "" || isNaN(parseFloat(v.replace(",", ".")))) return;
+  D.solde_reel = {montant: parseFloat(v.replace(",", ".")), date: iso(auj())}; await sauver(); rendre();
+};
 window.rapideDe = async k => {
   const q = k === "dep" ? prompt("Dépense : montant et magasin (ex : 12,50 Lidl)") : prompt(`Montant rechargé en ${k === "gaz" ? "gaz" : "électricité"} (€)`);
   if (!q) return; IA.entrainer(); const a = IA.comprendre(k === "dep" ? "payé " + q : `recharge ${k} ${q}`);
