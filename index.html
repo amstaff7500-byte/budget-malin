@@ -90,7 +90,7 @@ const CATEG = {
   Tabac: ["cado", "tabak", "tabac", "presse", "cigarette"], Carburant: ["power", "q8", "total", "texaco", "esso", "lukoil", "plein", "essence", "diesel"],
   "Livraison / resto": ["deliveroo", "ubereats", "takeaway", "frite", "friterie", "resto", "pizza"],
   Snack: ["mcdonald", "mcdo", "quick", "burger", "kfc"], Shopping: ["action", "euro shop", "electrodepot", "brico", "hema", "amazon"],
-  "Santé": ["pharma", "dr ", "medecin", "mutuel"], Abonnements: ["paypal", "netflix", "spotify", "proximus", "orange", "base", "telenet"],
+  "Santé": ["pharma", "dr ", "medecin", "mutuel"], Abonnements: ["netflix", "spotify", "disney", "proximus", "orange mobile", "base ", "telenet", "anthropic"], "Achats en ligne": ["paypal", "ebay", "amazon", "vinted", "temu", "aliexpress"],
   "Ordres / virements": ["ordre permanent", "proximilex", "pro-actio", "flanderijn", "delangre", "huissier", "virement"], Jeux: ["steam", "playstation", "psn"]
 };
 function regle(lib) { const l = " " + norm(lib) + " "; for (const [c, m] of Object.entries(CATEG)) if (m.some(x => l.includes(x))) return c; return "Divers"; }
@@ -143,9 +143,26 @@ const IA = {
     for (const k of ["gaz", "elec"]) lignes.push(["Énergie", `Recharges ${k === "gaz" ? "gaz" : "électricité"} (${eur(D.energie[k].par_jour)}/j)`, Math.round(D.energie[k].par_jour * nj)]);
     // abonnements récurrents repérés (même marchand vu sur 2 mois différents)
     const vus = {}; D.paiements.filter(p => p.montant > 0 && ["Abonnements", "Santé"].includes(p.cat)).forEach(p => { const k = marchand(p.sujet); (vus[k] ??= {}); vus[k][p.date.slice(0, 7)] = (vus[k][p.date.slice(0, 7)] || 0) + p.montant; });
-    for (const [k, m] of Object.entries(vus)) { const v = Object.values(m); if (v.length >= 2 || /paypal|netflix|spotify|base/.test(k)) lignes.push(["Abonnement", k, Math.round(v.reduce((a, b) => a + b, 0) / v.length * 100) / 100]); }
+    for (const [k, m] of Object.entries(vus)) { const v = Object.values(m); if (v.length >= 2 || /netflix|spotify|disney/.test(k)) lignes.push(["Abonnement", k, Math.round(v.reduce((a, b) => a + b, 0) / v.length * 100) / 100]); }
     const fixe = lignes.filter(l => l[0] !== "Vie courante").reduce((s, l) => s + l[2], 0), total = lignes.reduce((s, l) => s + l[2], 0);
     return {deb: d0, fin: d1, lignes, fixe, total, revenu: +D.revenu || 0, solde: (+D.revenu || 0) - total};
+  },
+  economies() {
+    const ops = this.depenses(new Date(+auj() - 30 * 864e5)), cat = {}, mag = {}, res = [];
+    ops.forEach(p => { cat[p.cat] = (cat[p.cat] || 0) + p.montant; const k = marchand(p.sujet); mag[k] = (mag[k] || 0) + p.montant; });
+    const c = k => cat[k] || 0;
+    const net = D.ordres.find(o => /internet/.test(norm(o.nom)));
+    if (net && +net.montant > 20) res.push(["📶 Offre internet sociale", `Avec le RIS, internet à 20 €/mois max (VOO ou Proximus en Wallonie) au lieu de ${Math.round(net.montant)} €.`, net.montant - 20, "https://economie.fgov.be/fr/themes/line/offre-internet-sociale"]);
+    const liv = c("Livraison / resto") + c("Snack"); if (liv > 15) res.push(["🍔 Livraison & snacks", `${Math.round(liv)} € en 30 jours. Cuisiner en lot ou Too Good To Go (invendus à prix réduit).`, liv * .6, "https://www.toogoodtogo.com/fr-be"]);
+    const chers = Object.entries(mag).filter(([k]) => /carrefour|crf|intermarche|delhaize|spar/.test(k)).reduce((s, x) => s + x[1], 0);
+    if (chers > 20) res.push(["🛒 Supermarchés chers", `${Math.round(chers)} € chez Carrefour/Intermarché/Delhaize. Le même panier est souvent moins cher chez Lidl, Aldi ou Colruyt.`, chers * .15, "https://www.promobutler.be/fr"]);
+    if (c("Courses") > 50) res.push(["📰 Promos de la semaine", "Compare les folders avant les courses et fais une liste.", c("Courses") * .08, "https://www.myshopi.com/fr-be"]);
+    if (c("Carburant") > 30) res.push(["⛽ Carburant", `${Math.round(c("Carburant"))} € en 30 jours. Vérifie la station la moins chère autour de Tournai.`, c("Carburant") * .06, "https://carbu.com/belgique/"]);
+    if (c("Tabac") > 30) res.push(["🚬 Tabac", `${Math.round(c("Tabac"))} € en 30 jours. Réduire de 20 % = ${Math.round(c("Tabac") * .2)} €/mois ; Tabacstop est gratuit.`, c("Tabac") * .2, "https://www.tabacstop.be"]);
+    const sh = c("Achats en ligne") + c("Shopping"); if (sh > 40) res.push(["🛍️ Petits achats & en ligne", `${Math.round(sh)} € (Action, eBay, PayPal…). Règle des 48 h avant tout achat non prévu.`, sh * .3, ""]);
+    res.push(["🔥 Tarif social énergie", "Demande Ores en cours : gaz et électricité moins chers une fois actif.", 0, "https://www.ores.be/particuliers-et-professionnels/clients-proteges"]);
+    res.push(["⚡ Comparer l'énergie", "Comparateur officiel wallon (CWaPE).", 0, "https://www.compacwape.be"]);
+    return res.sort((a, b) => b[2] - a[2]);
   },
   alertes() {
     const al = [], t = auj(), pv = this.prevision(), ops = this.depenses(new Date(+t - 45 * 864e5));
@@ -222,7 +239,8 @@ const IA = {
     if (/prelev|ordre|a venir|prochain/.test(q)) return pv.avenir.length ? "Prélèvements à venir :\n" + pv.avenir.map(([d, o]) => `• ${d.toLocaleDateString("fr-BE")} : ${o.nom} — ${eur(+o.montant)}`).join("\n") : "Aucun prélèvement avant le prochain revenu.";
     if (/dette|huissier|rembours/.test(q)) return `Total : ${eur(D.dettes.reduce((s, x) => s + +x.montant, 0))}\n` + this.finDettes().map(([x, t]) => `• ${x.creancier} : ${eur(+x.montant)} → ${t}`).join("\n");
     if (/alerte|probleme|risque|attention/.test(q)) return this.alertes().map(([a, b]) => `• ${a} : ${b}`).join("\n") || "Rien d'anormal 👍";
-    if (/conseil|economi|reduire/.test(q)) {
+    if (/conseil|economi|reduire|astuce|bon plan/.test(q)) { const e = this.economies(); return `Économies possibles : ≈ ${Math.round(e.reduce((s, x) => s + x[2], 0))} €/mois\n` + e.map(([t, d, g]) => `• ${t} — ${d}${g ? ` (≈ ${Math.round(g)} €/mois)` : ""}`).join("\n"); }
+    if (false) {
       const par = {}; this.depenses(new Date(+auj() - 30 * 864e5)).filter(p => !["Loyer", "Ordres / virements", "Énergie"].includes(p.cat)).forEach(p => par[p.cat] = (par[p.cat] || 0) + p.montant);
       return "Tes 3 plus gros postes sur 30 jours :\n" + Object.entries(par).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, m]) => `• ${c} : ${eur(m)} → -20 % = ${Math.round(m * .2)} €/mois`).join("\n");
     }
@@ -257,7 +275,7 @@ const LIENS = [
 
 /* ================= Écrans ================= */
 let ONGLET = "accueil";
-const TABS = [["accueil", "🏠", "Accueil"], ["ia", "🤖", "Assistant"], ["depenses", "🧾", "Dépenses"], ["energie", "🔥", "Énergie"], ["dettes", "📉", "Dettes"], ["epargne", "🐷", "Épargne"], ["tel", "📱", "Téléphone"], ["mails", "✉️", "Mails"], ["liens", "🔗", "Liens"], ["profil", "👤", "Profil"]];
+const TABS = [["accueil", "🏠", "Accueil"], ["ia", "🤖", "Assistant"], ["depenses", "🧾", "Dépenses"], ["energie", "🔥", "Énergie"], ["dettes", "📉", "Dettes"], ["epargne", "🐷", "Épargne"], ["eco", "💡", "Économies"], ["tel", "📱", "Téléphone"], ["mails", "✉️", "Mails"], ["liens", "🔗", "Liens"], ["profil", "👤", "Profil"]];
 function rendre() {
   const BAS = [["accueil", "🏠", "Accueil"], ["ia", "🤖", "Assistant"], ["depenses", "🧾", "Dépenses"], ["mails", "✉️", "Mails"], ["plus", "☰", "Plus"]];
   const titre = (TABS.find(t => t[0] === ONGLET) || ["", "", "Plus"])[2];
@@ -368,6 +386,11 @@ const ECRANS = {
     $("#m").innerHTML = LIENS.map(([g, l]) => `<div class="card"><h2>${g}</h2>${l.map(([n, u]) => `<a class="lien" href="${u}" target="_blank" rel="noopener">${n}<small>${u.replace(/^https?:\/\//, "").split("/")[0]}</small></a>`).join("")}</div>`).join("") +
       `<div class="card"><h2>Mes liens</h2>${D.liens_perso.map((x, i) => `<div class="li"><a href="${esc(x.u)}" target="_blank">${esc(x.n)}</a><button style="border:0;background:none;color:var(--r)" onclick="D.liens_perso.splice(${i},1);fin()">✕</button></div>`).join("")}
       <div class="row"><input id="ln" placeholder="Nom"><input id="lu" placeholder="https://…"></div><button class="btn btn2" onclick="D.liens_perso.push({n:$('#ln').value,u:$('#lu').value});fin()">Ajouter</button></div>`;
+  },
+  eco() {
+    IA.entrainer(); const e = IA.economies();
+    $("#m").innerHTML = `<div class="hero"><div class="hs">Économies possibles</div><div class="hb">≈ ${Math.round(e.reduce((s, x) => s + x[2], 0))} € / mois</div><div class="hl">calculé sur tes vraies dépenses des 30 derniers jours</div></div>
+      ${e.map(([t, d, g, u]) => `<div class="card"><div class="li" style="border:0;padding:0"><b>${t}</b><b style="color:var(--v)">${g ? "≈ " + Math.round(g) + " €" : ""}</b></div><div class="small" style="margin:6px 0">${esc(d)}</div>${u ? `<a class="lien" style="margin:0" href="${u}" target="_blank">Ouvrir<small>${u.replace(/^https?:\/\//, "").split("/")[0]}</small></a>` : ""}</div>`).join("")}`;
   },
   plus() {
     $("#m").innerHTML = `<div class="tuiles">${TABS.filter(t => !["accueil", "ia", "depenses", "mails"].includes(t[0])).map(([k, i, n]) => `<div class="tuile" style="text-align:center;padding:20px 8px" onclick="ONGLET='${k}';rendre()"><div style="font-size:30px">${i}</div><b>${n}</b></div>`).join("")}</div>`;
@@ -491,6 +514,7 @@ window.ouvrir = async () => {
   try {
     const cle = await deriver(pin, unb64(localStorage.bm_sel)); D = await dechiffrer(JSON.parse(localStorage.bm_data), cle); CLE = cle;
     D = {...NOUVEAU(), ...D}; localStorage.bm_essais = 0; verrouAuto();
+    D.paiements.forEach(p => { if (p.cat === "Abonnements" && /paypal|ebay/i.test(p.sujet)) p.cat = "Achats en ligne"; });
     D.profil.prenom ? rendre() : formProfil(true);
     if (D.gmail?.url && (!D.mails_lus || Date.now() - new Date(D.mails_lus) > 3600e3)) lireMails(true);
   } catch {
