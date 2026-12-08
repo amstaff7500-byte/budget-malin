@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f8a5b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Budget Malin">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" href="icon.svg">
+<title>Budget Malin</title>
+<style>
+:root{--v:#1f8a5b;--vc:#e3f3ea;--f:#f6f8f7;--t:#1d2b25;--g:#6b7a73;--r:#c0392b;--o:#d68910}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--f);color:var(--t);padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+header{background:var(--v);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:18px;margin:0}header button{background:none;border:0;color:#fff;font-size:20px}
+main{padding:12px;max-width:760px;margin:auto}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px #0001}
+.big{font-size:28px;font-weight:700;color:var(--v)}.neg{color:var(--r)}.small{font-size:13px;color:var(--g)}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;overflow-x:auto;border-top:1px solid #ddd;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1 0 auto;min-width:64px;background:none;border:0;padding:8px 6px;font-size:11px;color:var(--g)}
+nav button b{display:block;font-size:20px}nav button.on{color:var(--v);font-weight:600}
+input,select,textarea{width:100%;padding:11px;border:1px solid #ccd;border-radius:10px;font-size:16px;margin:4px 0 10px;background:#fff}
+label{font-size:13px;color:var(--g)}
+.btn{background:var(--v);color:#fff;border:0;border-radius:10px;padding:12px 16px;font-size:15px;width:100%;margin-top:4px}
+.btn2{background:var(--vc);color:var(--v)}.row{display:flex;gap:8px}.row>*{flex:1}.row>[style*='width:auto']{flex:0 0 auto}
+.li{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #eee;gap:8px}.li:last-child{border:0}
+.al{padding:9px 11px;border-radius:10px;margin:6px 0;font-size:14px;background:#fdf2e9;border-left:4px solid var(--o)}.al.r{background:#fdecea;border-color:var(--r)}
+.chat{height:46vh;overflow:auto;white-space:pre-wrap;font-size:14px}.chat .u{text-align:right;color:var(--v);margin:8px 0}.chat .a{background:var(--vc);padding:9px;border-radius:10px;margin:4px 0}
+a.lien{display:block;padding:12px;margin:6px 0;background:var(--vc);color:var(--t);border-radius:10px;text-decoration:none}
+a.lien small{display:block;color:var(--g)}
+h2{font-size:16px;margin:4px 0 10px}.lock{max-width:340px;margin:12vh auto;text-align:center}
+.pin{font-size:28px;letter-spacing:12px;text-align:center}.hide{display:none}
+.bar{height:8px;background:#eee;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--v)}
+.secret{filter:blur(5px)}.secret:active{filter:none}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+/* ================= Sécurité : tout est chiffré (AES-GCM, clé dérivée du code PIN) ================= */
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+let CLE = null, D = null, essais = 0;
+async function deriver(pin, sel) {
+  const k = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({name: "PBKDF2", salt: sel, iterations: 250000, hash: "SHA-256"}, k, {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]);
+}
+async function chiffrer(obj, cle) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return {iv: b64(iv), c: b64(await crypto.subtle.encrypt({name: "AES-GCM", iv}, cle, enc.encode(JSON.stringify(obj))))};
+}
+async function dechiffrer(x, cle) {
+  return JSON.parse(dec.decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: unb64(x.iv)}, cle, unb64(x.c))));
+}
+async function sauver() {
+  const sel = localStorage.bm_sel;
+  localStorage.bm_data = JSON.stringify(await chiffrer(D, CLE));
+}
+let minuteur; const verrouAuto = () => { clearTimeout(minuteur); minuteur = setTimeout(() => { CLE = null; D = null; ecranPin(); }, 5 * 60000); };
+["click", "keydown", "touchstart"].forEach(e => addEventListener(e, () => CLE && verrouAuto()));
+document.addEventListener("visibilitychange", () => { if (document.hidden && CLE) { CLE = null; D = null; ecranPin(); } });
+
+/* ================= Données ================= */
+const NOUVEAU = () => ({
+  profil: {}, revenu: 0, jour_revenu: 27, paiements: [], ordres: [], dettes: [], limites: {Courses: 300, Tabac: 80, Snack: 30, Shopping: 60, Carburant: 80, "Livraison / resto": 50},
+  energie: {gaz: {solde: 0, par_jour: 3.7}, elec: {solde: 0, par_jour: 1.5}}, epargne: [], liens_perso: [], corrections: {}, telephones: []
+});
+const $ = s => document.querySelector(s), esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const eur = n => (Math.round(n * 100) / 100).toLocaleString("fr-BE", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " €";
+const iso = d => d.toISOString().slice(0, 10), auj = () => { const d = new Date(); d.setHours(12, 0, 0, 0); return d; };
+const jours = (a, b) => Math.round((b - a) / 864e5);
+const norm = s => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const marchand = s => norm(s).replace(/\(.*?\)|\d+|[*#/.,-]/g, " ").split(/\s+/).filter(w => w.length > 1).join(" ").slice(0, 40);
+
+/* ================= IA locale ================= */
+const CATEG = {
+  Loyer: ["loyer", "bryon", "proprio"], "Énergie": ["ores", "engie", "luminus", "swde", "eneco"],
+  Courses: ["colruyt", "carrefour", "crf", "lidl", "aldi", "intermarche", "delhaize", "spar", "courses"],
+  Tabac: ["cado", "tabak", "tabac", "presse", "cigarette"], Carburant: ["power", "q8", "total", "texaco", "esso", "lukoil", "plein", "essence", "diesel"],
+  "Livraison / resto": ["deliveroo", "ubereats", "takeaway", "frite", "friterie", "resto", "pizza"],
+  Snack: ["mcdonald", "mcdo", "quick", "burger", "kfc"], Shopping: ["action", "euro shop", "electrodepot", "brico", "hema", "amazon"],
+  "Santé": ["pharma", "dr ", "medecin", "mutuel"], Abonnements: ["paypal", "netflix", "spotify", "proximus", "orange", "base", "telenet"],
+  "Ordres / virements": ["ordre permanent", "proximilex", "pro-actio", "flanderijn", "delangre", "huissier", "virement"], Jeux: ["steam", "playstation", "psn"]
+};
+function regle(lib) { const l = " " + norm(lib) + " "; for (const [c, m] of Object.entries(CATEG)) if (m.some(x => l.includes(x))) return c; return "Divers"; }
+const IA = {
+  traits(lib) { const t = ` ${marchand(lib)} `, f = []; for (const n of [3, 4]) for (let i = 0; i + n <= t.length; i++) f.push(t.slice(i, i + n)); t.split(" ").forEach(w => w && f.push("w:" + w)); return f; },
+  entrainer() {
+    const m = {}, docs = {}, V = new Set();
+    const app = (lib, c, p) => { m[c] ??= {}; for (const x of this.traits(lib)) { m[c][x] = (m[c][x] || 0) + p; V.add(x); } docs[c] = (docs[c] || 0) + p; };
+    D.paiements.forEach(p => p.montant > 0 && p.cat && !["Divers", "Rentrées"].includes(p.cat) && app(p.sujet, p.cat, 1));
+    Object.entries(D.corrections).forEach(([k, c]) => app(k, c, 5));
+    this.m = m; this.docs = docs; this.V = V.size + 1;
+  },
+  predire(lib) {
+    if (!this.docs || !Object.keys(this.docs).length) return ["Divers", 0];
+    const tr = this.traits(lib), N = Object.values(this.docs).reduce((a, b) => a + b, 0), sc = {};
+    for (const c in this.docs) { const tot = Object.values(this.m[c]).reduce((a, b) => a + b, 0); sc[c] = Math.log(this.docs[c] / N) + tr.reduce((s, x) => s + Math.log(((this.m[c][x] || 0) + 1) / (tot + this.V)), 0); }
+    const mx = Math.max(...Object.values(sc)), ex = Object.fromEntries(Object.entries(sc).map(([c, v]) => [c, Math.exp(v - mx)]));
+    const best = Object.keys(ex).reduce((a, b) => ex[a] > ex[b] ? a : b), tot = Object.values(ex).reduce((a, b) => a + b, 0);
+    return [best, ex[best] / tot];
+  },
+  categorie(lib) {
+    const k = marchand(lib); if (D.corrections[k]) return D.corrections[k];
+    const r = regle(lib); if (r !== "Divers") return r;
+    const [c, conf] = this.predire(lib); return conf >= .6 ? c : "Divers";
+  },
+  periode(t = auj()) {
+    const j = Math.min(D.jour_revenu || 27, 28); let deb = new Date(t.getFullYear(), t.getMonth(), j, 12);
+    if (t < deb) deb = new Date(t.getFullYear(), t.getMonth() - 1, j, 12);
+    return [deb, new Date(deb.getFullYear(), deb.getMonth() + 1, j, 12)];
+  },
+  depenses(deb, fin, cat, mot) {
+    return D.paiements.filter(p => { const d = new Date(p.date + "T12:00"); return p.montant > 0 && (!deb || d >= deb) && (!fin || d < fin) && (!cat || p.cat === cat) && (!mot || norm(p.sujet).includes(mot)); });
+  },
+  prevision() {
+    const t = auj(), [deb, fin] = this.periode(t);
+    const rent = Math.max(D.paiements.filter(p => p.montant < 0 && new Date(p.date + "T12:00") >= deb).reduce((s, p) => s - p.montant, 0), +D.revenu || 0);
+    const sorties = this.depenses(deb).reduce((s, p) => s + p.montant, 0);
+    const avenir = []; for (let d = new Date(+t + 864e5); d < fin; d = new Date(+d + 864e5))
+      D.ordres.forEach(o => { if (+o.jour === d.getDate() && (!o.debut || iso(d) >= o.debut)) avenir.push([new Date(d), o]); });
+    const fixe = avenir.reduce((s, [, o]) => s + +o.montant, 0), nj = Math.max(jours(t, fin), 1), dispo = rent - sorties - fixe;
+    const var30 = this.depenses(new Date(+t - 30 * 864e5)).filter(p => !["Loyer", "Ordres / virements", "Énergie", "Extra (hors budget)"].includes(p.cat));
+    const rythme = var30.reduce((s, p) => s + p.montant, 0) / 30;
+    return {deb, fin, nj, dispo, parJour: dispo / nj, rythme, finPrevue: dispo - rythme * nj, avenir, fixe};
+  },
+  alertes() {
+    const al = [], t = auj(), pv = this.prevision(), ops = this.depenses(new Date(+t - 45 * 864e5));
+    ops.forEach((a, i) => ops.slice(i + 1).forEach(b => {
+      if (a.montant === b.montant && a.montant >= 15 && marchand(a.sujet) === marchand(b.sujet) && !["Ordres / virements", "Énergie"].includes(a.cat) && Math.abs(jours(new Date(a.date), new Date(b.date))) <= 2)
+        al.push(["Doublon possible", `${a.sujet} ${eur(a.montant)} (${a.date} / ${b.date})`]);
+    }));
+    const ecoule = Math.max(jours(pv.deb, t) + 1, 1), total = ecoule + pv.nj;
+    for (const [c, lim] of Object.entries(D.limites)) {
+      const s = this.depenses(pv.deb, null, c).reduce((x, p) => x + p.montant, 0), proj = s / ecoule * total;
+      if (s >= lim) al.push(["Plafond dépassé", `${c} : ${eur(s)} / ${eur(lim)}`, 1]);
+      else if (proj > lim * 1.1) al.push(["Plafond en vue", `${c} : ${eur(s)}, ~${Math.round(proj)} € prévus pour ${lim} €`]);
+    }
+    if (pv.finPrevue < 0) al.push(["Risque de découvert", `il manquera ~${Math.round(-pv.finPrevue)} € avant le ${pv.fin.toLocaleDateString("fr-BE")}`, 1]);
+    pv.avenir.filter(([d]) => jours(t, d) <= 3).forEach(([d, o]) => al.push(["Prélèvement proche", `${o.nom} : ${eur(+o.montant)} le ${d.toLocaleDateString("fr-BE")}`]));
+    for (const k of ["gaz", "elec"]) { const e = D.energie[k], j = e.solde / Math.max(e.par_jour, .01); if (j < 3) al.push([`Compteur ${k}`, e.solde <= 0 ? `sur le crédit de secours (${eur(e.solde)}) → recharger` : `plus que ~${Math.floor(j)} jour(s)`, e.solde <= 0]); }
+    return al;
+  },
+  finDettes() {
+    return D.dettes.map(x => {
+      const net = (+x.mensuel || 0) - (+x.interet_jour || 0) * 30.4;
+      if (!+x.mensuel) return [x, "pas de plan"]; if (net <= 0) return [x, "les intérêts dépassent le paiement !"];
+      const m = Math.ceil(x.montant / net); if (m > 240) return [x, `presque que des intérêts (${eur(net)}/mois sur le capital)`];
+      const f = new Date(); f.setMonth(f.getMonth() + m); return [x, `${m} mois (≈ ${f.toLocaleDateString("fr-BE", {month: "2-digit", year: "numeric"})})`];
+    });
+  },
+  comprendre(question) {
+    const q = norm(question), m = q.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:e|eur|euros?|€)?\b/); if (!m) return null;
+    const mt = parseFloat(m[1].replace(",", ".")), k = /gaz/.test(q) ? "gaz" : /elec|courant/.test(q) ? "elec" : null;
+    if (k && /solde|reste|compteur|affiche|il y a/.test(q)) return {t: "solde", k, mt};
+    if (k) return {t: "recharge", k, mt};
+    if (/depens|pay|paie|achet|achat|pris|retir|fait|plein|courses|note|regle/.test(q)) {
+      const apres = q.slice(m.index + m[0].length) + " ";
+      const c = apres.match(/(?:chez|a|au|a la|pour|en|de)\s+([a-z0-9' ]{2,30}?)\s+(?:pour|ce|hier|aujourd|ce matin|tout|$)/) || q.match(/(?:chez|au|a la)\s+([a-z0-9' ]{2,30}?)\s+\d/);
+      let lib = c ? c[1].trim() : ""; if (/^(courses?|tabac|essence|plein)$/.test(lib) || !lib) { const c2 = q.match(/(?:chez|au|a la)\s+([a-z0-9']{2,20})/); lib = c2 ? c2[1] : (lib || (/plein|essence/.test(q) ? "Carburant" : /course/.test(q) ? "Courses" : "Dépense")); }
+      return {t: "depense", lib: lib.replace(/\b\w/g, x => x.toUpperCase()), mt, hier: /hier/.test(q), cat: /course/.test(q) ? "Courses" : /plein|essence|diesel/.test(q) ? "Carburant" : null};
+    }
+    return null;
+  },
+  agir(a) {
+    const d = auj(); if (a.hier) d.setDate(d.getDate() - 1);
+    const nom = {gaz: "gaz", elec: "électricité"};
+    if (a.t === "recharge" || a.t === "solde") {
+      const e = D.energie[a.k], avant = e.solde, nv = a.t === "recharge" ? Math.round((e.solde + a.mt) * 100) / 100 : a.mt;
+      if (e.date && a.t === "solde") { const nj = (Date.now() - new Date(e.date)) / 864e5; if (nj > .5) { const c = (avant + (e.rech || 0) - nv) / nj; if (c > 0 && c < 20) e.par_jour = Math.round((e.par_jour * 2 + c) / 3 * 100) / 100; } }
+      e.solde = nv; e.date = new Date().toISOString(); e.rech = a.t === "recharge" ? (e.rech || 0) + a.mt : 0;
+      if (a.t === "recharge") D.paiements.push({id: "m" + Date.now(), date: iso(d), sujet: `Recharge Ores ${nom[a.k]}`, montant: a.mt, cat: "Énergie", src: "manuel"});
+      return `✅ ${a.t === "recharge" ? `Recharge ${nom[a.k]} de ${eur(a.mt)} ajoutée.` : `Solde ${nom[a.k]} mis à jour.`} Solde : ${eur(nv)} (≈ ${Math.max(0, Math.floor(nv / e.par_jour))} jour(s)).`;
+    }
+    const cat = a.cat || this.categorie(a.lib);
+    D.paiements.push({id: "m" + Date.now(), date: iso(d), sujet: a.lib, montant: a.mt, cat, src: "manuel"});
+    return `✅ Ajouté : ${a.lib} ${eur(a.mt)} le ${d.toLocaleDateString("fr-BE")} (${cat}).`;
+  },
+  repondre(question) {
+    const q = norm(question), pv = this.prevision();
+    if (/peux.*depenser|reste|dispo|par jour|tenir/.test(q)) return `Jusqu'au ${pv.fin.toLocaleDateString("fr-BE")} (${pv.nj} j) : ${eur(pv.dispo)} après prélèvements (${eur(pv.fixe)}).\nSoit ${eur(pv.parJour)} par jour. À ton rythme (${eur(pv.rythme)}/j), tu finirais à ${Math.round(pv.finPrevue)} €.`;
+    if (/prelev|ordre|a venir|prochain/.test(q)) return pv.avenir.length ? "Prélèvements à venir :\n" + pv.avenir.map(([d, o]) => `• ${d.toLocaleDateString("fr-BE")} : ${o.nom} — ${eur(+o.montant)}`).join("\n") : "Aucun prélèvement avant le prochain revenu.";
+    if (/dette|huissier|rembours/.test(q)) return `Total : ${eur(D.dettes.reduce((s, x) => s + +x.montant, 0))}\n` + this.finDettes().map(([x, t]) => `• ${x.creancier} : ${eur(+x.montant)} → ${t}`).join("\n");
+    if (/alerte|probleme|risque|attention/.test(q)) return this.alertes().map(([a, b]) => `• ${a} : ${b}`).join("\n") || "Rien d'anormal 👍";
+    if (/conseil|economi|reduire/.test(q)) {
+      const par = {}; this.depenses(new Date(+auj() - 30 * 864e5)).filter(p => !["Loyer", "Ordres / virements", "Énergie"].includes(p.cat)).forEach(p => par[p.cat] = (par[p.cat] || 0) + p.montant);
+      return "Tes 3 plus gros postes sur 30 jours :\n" + Object.entries(par).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, m]) => `• ${c} : ${eur(m)} → -20 % = ${Math.round(m * .2)} €/mois`).join("\n");
+    }
+    let deb = pv.deb, fin = null, txt = "depuis le " + pv.deb.toLocaleDateString("fr-BE");
+    if (/aujourd/.test(q)) { deb = auj(); deb.setHours(0); txt = "aujourd'hui"; } else if (/semaine/.test(q)) { deb = new Date(+auj() - 7 * 864e5); txt = "ces 7 jours"; }
+    if (/plus grosse|plus cher/.test(q)) return this.depenses(deb, fin).sort((a, b) => b.montant - a.montant).slice(0, 5).map(p => `• ${p.date.slice(8)}/${p.date.slice(5, 7)} ${p.sujet} : ${eur(p.montant)}`).join("\n") || "Rien.";
+    if (/combien|depense|total/.test(q)) {
+      const cats = [...new Set([...Object.keys(D.limites), ...D.paiements.map(p => p.cat)])].filter(Boolean);
+      const cat = cats.find(c => q.includes(norm(c)) || norm(c).split(/[ /]+/).some(w => w.length > 3 && q.includes(w)));
+      const mots = [...new Set(D.paiements.map(p => marchand(p.sujet).split(" ")[0]).filter(w => w && w.length > 2))];
+      const mot = !cat && mots.sort((a, b) => b.length - a.length).find(w => new RegExp(`\\b${w}\\b`).test(q));
+      const ops = this.depenses(deb, fin, cat, mot), s = ops.reduce((x, p) => x + p.montant, 0);
+      let r = `${eur(s)} dépensés${cat || mot ? " en " + (cat || mot) : ""} ${txt} (${ops.length} op.).`;
+      if (cat && D.limites[cat]) r += `\nPlafond ${eur(D.limites[cat])} → reste ${eur(D.limites[cat] - s)}.`;
+      return r;
+    }
+    return "Exemples :\n• j'ai rechargé 20 € de gaz\n• j'ai payé 12,50 € chez Lidl\n• solde élec 45\n• combien je peux dépenser par jour ?\n• combien en tabac ce mois ?\n• prélèvements à venir • mes dettes • alertes • conseil";
+  }
+};
+
+/* ================= Liens utiles ================= */
+const LIENS = [
+  ["Banque & argent", [["Beobank – connexion", "https://www.beobank.be/fr/identification/authentification.html"], ["MyMinfin (impôts, SPF Finances)", "https://eservices.minfin.fgov.be/myminfin-web/"], ["Itsme", "https://www.itsme-id.com/fr-BE"]]],
+  ["Énergie & télécom", [["Ores – recharger le compteur", "https://recharger.ores.be"], ["Ores – tarif social / clients protégés", "https://www.ores.be/particuliers-et-professionnels/clients-proteges"], ["BASE – espace client", "https://www.base.be/fr/espace-client"], ["Eneco – mon compte", "https://www.eneco.be/fr/"]]],
+  ["Social & santé", [["CPAS de Tournai", "https://www.cpastournai.be"], ["Mutualité chrétienne – Ma MC", "https://www.mc.be"], ["MyHealth (dossier santé)", "https://www.myhealth.belgium.be"], ["Mon dossier (Registre national)", "https://mondossier.rrn.fgov.be"], ["Médiateur de dettes – info (Wallonie)", "https://www.observatoire-credit.be"]]],
+  ["Huissiers", [["Delangre", "https://www.google.com/search?q=huissier+Delangre+Tournai"], ["Pro-Actio", "https://www.pro-actio.be"], ["Proximilex", "https://www.proximilex.be"], ["Flanderijn", "https://www.flanderijn.be"]]],
+  ["Téléphone perdu ou volé", [["Android – Localiser mon appareil", "https://www.google.com/android/find"], ["iPhone – Localiser (iCloud)", "https://www.icloud.com/find"], ["BASE – bloquer la carte SIM", "https://www.base.be/fr/support"], ["Déclarer un vol (police)", "https://www.police-on-web.be"]]]
+];
+
+/* ================= Écrans ================= */
+let ONGLET = "accueil";
+const TABS = [["accueil", "🏠", "Accueil"], ["ia", "🤖", "Assistant"], ["depenses", "🧾", "Dépenses"], ["energie", "🔥", "Énergie"], ["dettes", "📉", "Dettes"], ["epargne", "🐷", "Épargne"], ["tel", "📱", "Téléphone"], ["liens", "🔗", "Liens"], ["profil", "👤", "Profil"]];
+function rendre() {
+  $("#app").innerHTML = `<header><h1>Budget Malin</h1><button onclick="verrouiller()" title="Verrouiller">🔒</button></header><main id="m"></main>
+  <nav>${TABS.map(([k, i, n]) => `<button class="${k === ONGLET ? "on" : ""}" onclick="ONGLET='${k}';rendre()"><b>${i}</b>${n}</button>`).join("")}</nav>`;
+  ECRANS[ONGLET]();
+}
+const ECRANS = {
+  accueil() {
+    IA.entrainer(); const pv = IA.prevision(), al = IA.alertes();
+    $("#m").innerHTML = `<div class="card"><div class="small">Bonjour ${esc(D.profil.prenom || "")} — tu peux dépenser</div>
+      <div class="big ${pv.finPrevue < 0 ? "neg" : ""}">${eur(pv.parJour)} / jour</div>
+      <div class="small">jusqu'au ${pv.fin.toLocaleDateString("fr-BE")} • dispo après prélèvements : ${eur(pv.dispo)} • fin prévue : ${Math.round(pv.finPrevue)} €</div></div>
+      <div class="card"><h2>Ajout rapide</h2><div class="row"><input id="qa" placeholder="ex : 20 € gaz rechargé, 12 € Lidl"><button class="btn" style="width:auto" onclick="rapide()">OK</button></div><div id="qr" class="small"></div></div>
+      <div class="card"><h2>Alertes</h2>${al.map(([a, b, r]) => `<div class="al ${r ? "r" : ""}"><b>${esc(a)}</b><br>${esc(b)}</div>`).join("") || "Rien d'anormal 👍"}</div>
+      <div class="card"><h2>Plafonds</h2>${Object.entries(D.limites).map(([c, l]) => { const s = IA.depenses(pv.deb, null, c).reduce((x, p) => x + p.montant, 0); return `<div class="small">${c} : ${eur(s)} / ${l} €</div><div class="bar"><i style="width:${Math.min(100, s / l * 100)}%;${s > l ? "background:var(--r)" : ""}"></i></div>`; }).join("<div style=height:6px></div>")}</div>`;
+  },
+  ia() {
+    $("#m").innerHTML = `<div class="card"><div id="chat" class="chat">${(D.chat || []).slice(-30).map(m => `<div class="${m[0]}">${esc(m[1])}</div>`).join("") || '<div class="a">' + esc(IA.repondre("?")) + "</div>"}</div>
+      <div class="row"><input id="q" placeholder="Écris ou parle…" onkeydown="if(event.key==='Enter')demander()"><button class="btn" style="width:auto" onclick="demander()">➤</button></div></div>`;
+    $("#chat").scrollTop = 1e9;
+  },
+  depenses() {
+    const l = [...D.paiements].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 80);
+    const cats = [...Object.keys(CATEG), "Extra (hors budget)", "Divers", "Rentrées"];
+    $("#m").innerHTML = `<div class="card"><h2>Ajouter</h2><div class="row"><input id="dl" placeholder="Libellé"><input id="dm" type="number" step="0.01" inputmode="decimal" placeholder="€"></div>
+      <div class="row"><input id="dd" type="date" value="${iso(auj())}"><select id="dc"><option value="">Catégorie auto (IA)</option>${cats.map(c => `<option>${c}</option>`).join("")}</select></div>
+      <button class="btn" onclick="ajoutDep()">Ajouter</button></div>
+      <div class="card"><h2>Opérations</h2><div class="small">Touche une catégorie pour la corriger : l'IA retient le magasin.</div>
+      ${l.map(p => `<div class="li"><div>${esc(p.sujet)}<div class="small">${p.date} • <select style="width:auto;padding:2px;margin:0;font-size:12px" onchange="corriger('${p.id}',this.value)">${cats.map(c => `<option ${c === p.cat ? "selected" : ""}>${c}</option>`).join("")}</select></div></div>
+      <div style="text-align:right">${p.montant < 0 ? "+" + eur(-p.montant) : eur(p.montant)}<br><button style="border:0;background:none;color:var(--r)" onclick="suppr('${p.id}')">✕</button></div></div>`).join("")}</div>
+      <div class="card"><h2>Ordres permanents</h2>${D.ordres.map((o, i) => `<div class="li"><span>${esc(o.nom)} <span class="small">le ${o.jour}</span></span><span>${eur(+o.montant)} <button style="border:0;background:none;color:var(--r)" onclick="D.ordres.splice(${i},1);fin()">✕</button></span></div>`).join("")}
+      <div class="row"><input id="on" placeholder="Nom"><input id="om" type="number" placeholder="€"><input id="oj" type="number" placeholder="Jour" min="1" max="31"></div>
+      <button class="btn btn2" onclick="D.ordres.push({nom:$('#on').value,montant:+$('#om').value,jour:+$('#oj').value});fin()">Ajouter l'ordre</button></div>`;
+  },
+  energie() {
+    $("#m").innerHTML = ["gaz", "elec"].map(k => { const e = D.energie[k], j = e.solde / Math.max(e.par_jour, .01); return `<div class="card"><h2>${k === "gaz" ? "🔥 Gaz" : "⚡ Électricité"}</h2>
+      <div class="big ${e.solde <= 0 ? "neg" : ""}">${eur(e.solde)}</div><div class="small">≈ ${Math.max(0, Math.floor(j))} jour(s) à ${eur(e.par_jour)}/jour</div>
+      <div class="row"><input id="r${k}" type="number" step="0.01" inputmode="decimal" placeholder="Recharge €"><button class="btn" onclick="agirTxt('recharge ${k} '+$('#r${k}').value)">Recharger</button></div>
+      <div class="row"><input id="s${k}" type="number" step="0.01" inputmode="decimal" placeholder="Solde lu sur le compteur"><button class="btn btn2" onclick="agirTxt('solde ${k} '+$('#s${k}').value)">Mettre à jour</button></div></div>`; }).join("") +
+      `<a class="lien" href="https://recharger.ores.be" target="_blank">Recharger chez Ores<small>recharger.ores.be</small></a>`;
+  },
+  dettes() {
+    $("#m").innerHTML = `<div class="card"><h2>Total : ${eur(D.dettes.reduce((s, x) => s + +x.montant, 0))}</h2>${IA.finDettes().map(([x, t], i) => `<div class="li"><div>${esc(x.creancier)}<div class="small">${esc(x.huissier)} • ${esc(x.ref)} • ${t}</div></div>
+      <div style="text-align:right">${eur(+x.montant)}<br><input style="width:90px;padding:4px;font-size:13px" type="number" step="0.01" value="${x.montant}" onchange="D.dettes[${i}].montant=+this.value;fin()"></div></div>`).join("")}</div>
+      <div class="card"><h2>Ajouter une dette</h2><input id="xc" placeholder="Créancier"><div class="row"><input id="xh" placeholder="Huissier"><input id="xr" placeholder="Dossier"></div>
+      <div class="row"><input id="xm" type="number" placeholder="Montant €"><input id="xe" type="number" placeholder="€ / mois"></div>
+      <button class="btn" onclick="D.dettes.push({creancier:$('#xc').value,huissier:$('#xh').value,ref:$('#xr').value,montant:+$('#xm').value,mensuel:+$('#xe').value,interet_jour:0});fin()">Ajouter</button></div>`;
+  },
+  epargne() {
+    const tot = D.epargne.reduce((s, x) => s + +x.solde, 0);
+    $("#m").innerHTML = `<div class="card"><h2>Épargne totale</h2><div class="big">${eur(tot)}</div></div>
+      ${D.epargne.map((x, i) => `<div class="card"><div class="li"><div><b>${esc(x.nom)}</b><div class="small">${esc(x.banque)} ${x.objectif ? "• objectif " + eur(+x.objectif) : ""}</div></div><b>${eur(+x.solde)}</b></div>
+      ${x.objectif ? `<div class="bar"><i style="width:${Math.min(100, x.solde / x.objectif * 100)}%"></i></div>` : ""}
+      <div class="row" style="margin-top:8px"><input id="e${i}" type="number" step="0.01" placeholder="+ / - €"><button class="btn btn2" onclick="D.epargne[${i}].solde=+D.epargne[${i}].solde+ +$('#e${i}').value;fin()">Mettre à jour</button>
+      ${x.lien ? `<a class="btn" style="text-align:center;text-decoration:none" href="${esc(x.lien)}" target="_blank">Ouvrir</a>` : ""}</div></div>`).join("")}
+      <div class="card"><h2>Lier un compte épargne</h2><input id="en" placeholder="Nom (ex : Épargne Beobank)"><input id="eb" placeholder="Banque"><input id="el" placeholder="Lien de connexion (facultatif)">
+      <div class="row"><input id="es" type="number" placeholder="Solde €"><input id="eo" type="number" placeholder="Objectif €"></div>
+      <button class="btn" onclick="D.epargne.push({nom:$('#en').value,banque:$('#eb').value,lien:$('#el').value,solde:+$('#es').value,objectif:+$('#eo').value});fin()">Ajouter</button>
+      <div class="small" style="margin-top:8px">Une liaison automatique avec la banque demande un service agréé : en attendant, mets à jour le solde ici ou importe tes relevés depuis le PC.</div></div>`;
+  },
+  tel() {
+    $("#m").innerHTML = `${D.telephones.map((t, i) => `<div class="card"><b>${esc(t.nom)}</b><div class="small">N° ${esc(t.numero)} • ${esc(t.operateur)}</div>
+      <div class="small">IMEI : <span class="secret">${esc(t.imei)}</span> (appuie pour voir)</div>
+      <div class="row" style="margin-top:8px"><a class="btn" style="text-align:center;text-decoration:none" target="_blank" href="${t.os === "iPhone" ? "https://www.icloud.com/find" : "https://www.google.com/android/find"}">📍 Localiser</a>
+      <button class="btn btn2" onclick="D.telephones.splice(${i},1);fin()">Retirer</button></div></div>`).join("")}
+      <div class="card"><h2>Ajouter un téléphone</h2><input id="tn" placeholder="Nom (ex : mon iPhone)"><select id="to"><option>Android</option><option>iPhone</option></select>
+      <input id="tnum" placeholder="Numéro" inputmode="tel"><input id="top" placeholder="Opérateur (ex : BASE)"><input id="ti" placeholder="IMEI (tape *#06# pour l'afficher)" inputmode="numeric">
+      <button class="btn" onclick="D.telephones.push({nom:$('#tn').value,os:$('#to').value,numero:$('#tnum').value,operateur:$('#top').value,imei:$('#ti').value});fin()">Ajouter</button>
+      <div class="small" style="margin-top:8px">La localisation passe par Google ou Apple (à activer sur le téléphone). L'IMEI sert à bloquer le téléphone chez l'opérateur et à porter plainte en cas de vol.</div></div>`;
+  },
+  liens() {
+    $("#m").innerHTML = LIENS.map(([g, l]) => `<div class="card"><h2>${g}</h2>${l.map(([n, u]) => `<a class="lien" href="${u}" target="_blank" rel="noopener">${n}<small>${u.replace(/^https?:\/\//, "").split("/")[0]}</small></a>`).join("")}</div>`).join("") +
+      `<div class="card"><h2>Mes liens</h2>${D.liens_perso.map((x, i) => `<div class="li"><a href="${esc(x.u)}" target="_blank">${esc(x.n)}</a><button style="border:0;background:none;color:var(--r)" onclick="D.liens_perso.splice(${i},1);fin()">✕</button></div>`).join("")}
+      <div class="row"><input id="ln" placeholder="Nom"><input id="lu" placeholder="https://…"></div><button class="btn btn2" onclick="D.liens_perso.push({n:$('#ln').value,u:$('#lu').value});fin()">Ajouter</button></div>`;
+  },
+  profil() { formProfil(false); }
+};
+const CHAMPS = [["Identité", [["prenom", "Prénom"], ["nom", "Nom"], ["naissance", "Date de naissance", "date"], ["registre", "N° de registre national", "", 1], ["carte_id", "N° de carte d'identité", "", 1]]],
+  ["Coordonnées", [["adresse", "Adresse"], ["cp", "Code postal"], ["ville", "Commune"], ["tel", "Téléphone", "tel"], ["email", "E-mail", "email"]]],
+  ["Banque", [["banque", "Banque"], ["iban", "IBAN compte courant", "", 1], ["iban_epargne", "IBAN épargne", "", 1]]],
+  ["Revenus", [["revenu_type", "Type (ex : RIS CPAS)"], ["revenu", "Montant mensuel €", "number"], ["jour_revenu", "Jour de versement", "number"], ["cpas_ref", "Assistante sociale / référence CPAS"]]],
+  ["Santé & administratif", [["mutuelle", "Mutuelle"], ["mutuelle_num", "N° d'affiliation", "", 1], ["medecin", "Médecin traitant"], ["fournisseur_gaz", "Fournisseur énergie / EAN"], ["autres", "Autres infos", "textarea"]]]];
+function formProfil(premier) {
+  const p = {...D.profil, revenu: D.revenu || "", jour_revenu: D.jour_revenu || ""};
+  $(premier ? "#app" : "#m").innerHTML = `${premier ? '<header><h1>Bienvenue 👋 Crée ton profil</h1></header><main>' : ""}
+    ${CHAMPS.map(([g, l]) => `<div class="card"><h2>${g}</h2>${l.map(([k, n, t, s]) => `<label>${n}${s ? " 🔒" : ""}</label>${t === "textarea" ? `<textarea id="p_${k}">${esc(p[k])}</textarea>` : `<input id="p_${k}" type="${t || "text"}" value="${esc(p[k])}" autocomplete="off">`}`).join("")}</div>`).join("")}
+    <div class="card small">🔒 Tout est chiffré sur cet appareil avec ton code. Rien n'est envoyé sur internet.</div>
+    <button class="btn" onclick="enregProfil(${premier})">${premier ? "Continuer" : "Enregistrer"}</button>
+    ${premier ? "" : `<div class="card" style="margin-top:12px"><h2>Données</h2>
+      <button class="btn btn2" onclick="exporter()">📤 Exporter une sauvegarde chiffrée</button>
+      <label>Importer une sauvegarde ou le fichier budget_data.json du PC</label><input type="file" accept=".json,.bmalin" onchange="importer(this.files[0])">
+      <button class="btn btn2" onclick="changerPin()">Changer le code</button>
+      <button class="btn" style="background:var(--r)" onclick="if(confirm('Tout effacer sur cet appareil ?')){localStorage.clear();location.reload()}">Tout effacer</button></div>`}${premier ? "</main>" : ""}`;
+}
+/* ================= Actions ================= */
+window.fin = async (msg) => { await sauver(); rendre(); };
+window.verrouiller = () => { CLE = null; D = null; ecranPin(); };
+window.enregProfil = async premier => {
+  CHAMPS.forEach(([, l]) => l.forEach(([k]) => D.profil[k] = $("#p_" + k).value.trim()));
+  D.revenu = +D.profil.revenu || 0; D.jour_revenu = +D.profil.jour_revenu || 27; delete D.profil.revenu; delete D.profil.jour_revenu;
+  if (!D.profil.prenom) return alert("Mets au moins ton prénom.");
+  await sauver(); ONGLET = "accueil"; rendre();
+};
+window.agirTxt = async t => { const a = IA.comprendre(t); if (!a) return alert("Montant manquant"); const r = IA.agir(a); await sauver(); rendre(); return r; };
+window.rapide = async () => { const v = $("#qa").value; const a = IA.comprendre(/\d/.test(v) && !/(pay|rech|solde|depens)/.test(norm(v)) ? "payé " + v : v); if (!a) { $("#qr").textContent = "Pas compris — essaie « 12 € Lidl »"; return; } IA.entrainer(); const r = IA.agir(a); await sauver(); rendre(); $("#qr").textContent = r; };
+window.demander = async () => {
+  const q = $("#q").value.trim(); if (!q) return; IA.entrainer();
+  const a = IA.comprendre(q), r = a ? IA.agir(a) : IA.repondre(q);
+  (D.chat ??= []).push(["u", q], ["a", r]); D.chat = D.chat.slice(-60); await sauver(); ECRANS.ia(); $("#q")?.focus();
+};
+window.ajoutDep = async () => { const l = $("#dl").value.trim(), m = +$("#dm").value; if (!l || !m) return; IA.entrainer(); D.paiements.push({id: "m" + Date.now(), date: $("#dd").value, sujet: l, montant: m, cat: $("#dc").value || IA.categorie(l), src: "manuel"}); fin(); };
+window.corriger = (id, c) => { const p = D.paiements.find(x => x.id === id); D.corrections[marchand(p.sujet)] = c; D.paiements.forEach(x => marchand(x.sujet) === marchand(p.sujet) && x.montant > 0 && (x.cat = c)); fin(); };
+window.suppr = id => { if (confirm("Supprimer ?")) { D.paiements = D.paiements.filter(x => x.id !== id); fin(); } };
+window.exporter = async () => {
+  const blob = new Blob([JSON.stringify({sel: localStorage.bm_sel, data: JSON.parse(localStorage.bm_data)})], {type: "application/json"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `budget-malin-${iso(auj())}.bmalin`; a.click();
+};
+window.importer = async f => {
+  const j = JSON.parse(await f.text());
+  if (j.sel && j.data) { const pin = prompt("Code de cette sauvegarde"); try { D = await dechiffrer(j.data, await deriver(pin, unb64(j.sel))); } catch { return alert("Code incorrect"); } }
+  else if (j.paiements) { // fichier du PC (budget_data.json)
+    const vus = new Set(D.paiements.map(p => p.id));
+    j.paiements.forEach(p => !vus.has(p.id) && D.paiements.push({id: p.id, date: p.date, sujet: p.sujet, montant: p.montant, cat: p.cat}));
+    ["ordres", "dettes", "limites"].forEach(k => j[k] && (D[k] = j[k])); D.revenu = j.revenu || D.revenu; D.jour_revenu = j.jour_revenu || D.jour_revenu;
+    if (j.energie) for (const k of ["gaz", "elec"]) j.energie[k] && Object.assign(D.energie[k], {solde: j.energie[k].solde, par_jour: j.energie[k].par_jour});
+    Object.assign(D.corrections, j.ia_corrections || {});
+  } else return alert("Fichier non reconnu");
+  await sauver(); alert("Import terminé ✅"); rendre();
+};
+window.changerPin = async () => { const p = prompt("Nouveau code (6 chiffres min.)"); if (!p || p.length < 6) return; const sel = crypto.getRandomValues(new Uint8Array(16)); localStorage.bm_sel = b64(sel); CLE = await deriver(p, sel); await sauver(); alert("Code changé ✅"); };
+
+/* ================= Verrou ================= */
+function ecranPin() {
+  const nouveau = !localStorage.bm_data;
+  $("#app").innerHTML = `<div class="lock card"><div style="font-size:42px">🔒</div><h2>${nouveau ? "Choisis ton code secret" : "Budget Malin"}</h2>
+    <div class="small">${nouveau ? "6 chiffres minimum. Il protège et chiffre toutes tes données. Si tu l'oublies, elles sont perdues." : "Entre ton code"}</div>
+    <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="off" onkeydown="if(event.key==='Enter')ouvrir()">
+    ${nouveau ? '<input id="pin2" class="pin" type="password" inputmode="numeric" placeholder="confirmer">' : ""}
+    <button class="btn" onclick="ouvrir()">${nouveau ? "Créer" : "Déverrouiller"}</button><div id="err" class="small" style="color:var(--r)"></div></div>`;
+  setTimeout(() => $("#pin")?.focus(), 100);
+}
+window.ouvrir = async () => {
+  const pin = $("#pin").value;
+  if (!localStorage.bm_data) {
+    if (pin.length < 6) return $("#err").textContent = "6 chiffres minimum";
+    if (pin !== $("#pin2").value) return $("#err").textContent = "Les codes ne correspondent pas";
+    const sel = crypto.getRandomValues(new Uint8Array(16)); localStorage.bm_sel = b64(sel);
+    CLE = await deriver(pin, sel); D = NOUVEAU(); await sauver(); verrouAuto(); return formProfil(true);
+  }
+  const attente = +(localStorage.bm_bloque || 0) - Date.now(); if (attente > 0) return $("#err").textContent = `Trop d'essais : attends ${Math.ceil(attente / 1000)} s`;
+  try {
+    const cle = await deriver(pin, unb64(localStorage.bm_sel)); D = await dechiffrer(JSON.parse(localStorage.bm_data), cle); CLE = cle;
+    D = {...NOUVEAU(), ...D}; localStorage.bm_essais = 0; verrouAuto();
+    D.profil.prenom ? rendre() : formProfil(true);
+  } catch {
+    const n = +(localStorage.bm_essais || 0) + 1; localStorage.bm_essais = n;
+    if (n >= 5) localStorage.bm_bloque = Date.now() + 30000 * 2 ** (n - 5);
+    $("#err").textContent = "Code incorrect"; $("#pin").value = "";
+  }
+};
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+ecranPin();
+</script>
+</body>
+</html>
