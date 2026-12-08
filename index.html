@@ -736,7 +736,7 @@ window.lireMails = async (silence) => {
     for (const m of r.mails) {
       if (D.mails_traites.includes(m.id)) continue; D.mails_traites.push(m.id);
       if (!m.montant || /dumez/i.test(m.de) || new RegExp(norm(D.profil.nom || "§§"), "i").test(norm(m.de))) continue;
-      if (/(rappel|rembours|offert|promo|surprise|bienvenue|budget malin|demande|avantage|decouvr|nouveaute|% )/i.test(norm(m.sujet))) continue;
+      if (/(rappel|recevrez|offert|promo|surprise|bienvenue|budget malin|demande|avantage|decouvr|nouveaute|% )/i.test(norm(m.sujet))) continue;
       if (D.paiements.some(p => p.id === "mail|" + m.id) || (D.supprimes || []).includes("mail|" + m.id)) continue;
       const ores = /ores/i.test(m.de) && /paiement|recharg/i.test(norm(m.sujet));
       if (ores) {   // recharge du compteur : on sait quel compteur grâce au code EAN
@@ -745,6 +745,8 @@ window.lireMails = async (silence) => {
         const k = D.ean[ean] || "gaz", e = D.energie[k];
         if (!e.date || m.date >= e.date.slice(0, 10)) { e.solde = Math.round((soldeE(k) + m.montant) * 100) / 100; e.date = new Date().toISOString(); }
         D.paiements.push({id: "mail|" + m.id, date: m.date, sujet: `Recharge Ores ${k === "gaz" ? "gaz" : "électricité"}`, montant: m.montant, cat: "Énergie", src: "mail"}); nr++;
+      } else if (/virement (de|recu|entrant)|vous avez recu|credit sur|versement|a ete credite|rembourse/i.test(norm(m.sujet))) {
+        D.paiements.push({id: "mail|" + m.id, date: m.date, sujet: m.de.slice(0, 40), montant: -m.montant, cat: "Rentrées", src: "mail", detail: m.sujet}); n++;
       } else if (/paiement|paye|ticket|commande|virement|prelev|domicil|facture|recu|achat|payment|receipt/i.test(norm(m.sujet))) {
         D.paiements.push({id: "mail|" + m.id, date: m.date, sujet: m.de.slice(0, 40), montant: m.montant, cat: IA.categorie(m.de + " " + m.sujet), src: "mail", detail: m.sujet}); n++;
       }
@@ -824,6 +826,7 @@ window.ouvrir = async () => {
     const cle = await deriver(pin, unb64(localStorage.bm_sel)); D = await dechiffrer(JSON.parse(localStorage.bm_data), cle); CLE = cle;
     D = {...NOUVEAU(), ...D}; localStorage.bm_essais = 0; verrouAuto();
     D.paiements.forEach(p => { if (p.cat === "Abonnements" && /paypal|ebay/i.test(p.sujet)) p.cat = "Achats en ligne"; });
+    if (!D.fix_beo_0812) { const mv = D.paiements.filter(p => p.id.startsWith("csv|beo|") && /EUR|Analyse/.test(p.sujet)).map(p => p.id); D.paiements = D.paiements.filter(p => !mv.includes(p.id)); D.supprimes = [...new Set([...(D.supprimes || []), ...mv])]; D.fix_beo_0812 = true; }
     if (dedoublonner()) localStorage.bm_data = JSON.stringify(await chiffrer(D, CLE));
     await preparerSync(pin); synchro();
     D.profil.prenom ? rendre() : formProfil(true);
