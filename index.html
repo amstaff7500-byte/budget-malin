@@ -95,11 +95,25 @@ async function synchro(silence = true) {
       (distant.paiements || []).forEach(p => { if (!connus.has(p.id)) D.paiements.push(p); });
       D.paiements = D.paiements.filter(p => !sup.has(p.id));
     }
+    dedoublonner();
     const doc = versDoc(); et.hash = Object.fromEntries(CLES_SYNC.map(k => [k, hsh(doc[k])])); doc.majk = et.majk;
     await fetch(D.gmail.url, {method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.stringify({t: D.gmail.token, blob: await chiffrer(doc, CLE_SYNC)})});
     D.sync_le = new Date().toISOString(); localStorage.bm_data = JSON.stringify(await chiffrer(D, CLE));
     if (!silence) alert("Synchronisé ✅"); if (CLE && !document.querySelector("input:focus")) rendre();
   } catch (e) { if (!silence) alert("Synchro impossible : " + e); } finally { enSync = false; }
+}
+/* doublons : même montant, à 1 jour près, même magasin ou même catégorie, dont au moins un ajouté à la main / par mail.
+   On garde le relevé bancaire, puis le mail, puis la saisie manuelle. */
+function dedoublonner() {
+  const rang = p => p.id.startsWith("csv|") ? 0 : p.id.startsWith("mail|") || p.src === "mail" ? 1 : 2;
+  const L = [...D.paiements].sort((a, b) => rang(a) - rang(b)), garde = [], vire = [];
+  for (const p of L) {
+    const dbl = garde.find(q => Math.abs(q.montant - p.montant) < .01 && Math.abs(jours(new Date(q.date), new Date(p.date))) <= 1
+      && !(rang(q) === 0 && rang(p) === 0) && (marchand(q.sujet) === marchand(p.sujet) || q.cat === p.cat));
+    dbl ? vire.push(p.id) : garde.push(p);
+  }
+  if (vire.length) { D.paiements = D.paiements.filter(p => !vire.includes(p.id)); D.supprimes = [...new Set([...(D.supprimes || []), ...vire])]; }
+  return vire.length;
 }
 const preparerSync = async pin => { if (D?.gmail?.token) CLE_SYNC = await deriver(pin, enc.encode(D.gmail.token)); };
 let minuteur; const verrouAuto = () => { clearTimeout(minuteur); minuteur = setTimeout(() => { CLE = null; D = null; ecranPin(); }, 5 * 60000); };
@@ -254,6 +268,7 @@ const IA = {
     }
     const cat = a.cat || this.categorie(a.lib);
     D.paiements.push({id: "m" + Date.now(), date: iso(d), sujet: a.lib, montant: a.mt, cat, src: "manuel"});
+    if (dedoublonner()) return `ℹ️ Déjà enregistré : ${a.lib} ${eur(a.mt)} (doublon évité).`;
     return `✅ Ajouté : ${a.lib} ${eur(a.mt)} le ${d.toLocaleDateString("fr-BE")} (${cat}).`;
   },
   repondre(question) {
@@ -603,7 +618,7 @@ window.lireMails = async (silence) => {
 };
 window.validerMail = async (i, ok) => {
   const m = D.mails_a_valider.splice(i, 1)[0];
-  if (ok) { IA.entrainer(); D.paiements.push({id: "mail|" + m.id, date: m.date, sujet: m.de, montant: m.montant, cat: IA.categorie(m.de + " " + m.sujet), src: "mail"}); }
+  if (ok) { IA.entrainer(); D.paiements.push({id: "mail|" + m.id, date: m.date, sujet: m.de, montant: m.montant, cat: IA.categorie(m.de + " " + m.sujet), src: "mail"}); if (dedoublonner()) alert("Déjà enregistré : doublon évité ✅"); }
   else (D.mails_ignores ??= []).push(m.id);
   fin();
 };
@@ -632,6 +647,7 @@ window.ouvrir = async () => {
     const cle = await deriver(pin, unb64(localStorage.bm_sel)); D = await dechiffrer(JSON.parse(localStorage.bm_data), cle); CLE = cle;
     D = {...NOUVEAU(), ...D}; localStorage.bm_essais = 0; verrouAuto();
     D.paiements.forEach(p => { if (p.cat === "Abonnements" && /paypal|ebay/i.test(p.sujet)) p.cat = "Achats en ligne"; });
+    if (dedoublonner()) localStorage.bm_data = JSON.stringify(await chiffrer(D, CLE));
     await preparerSync(pin); synchro();
     D.profil.prenom ? rendre() : formProfil(true);
     if (D.gmail?.url && (!D.mails_lus || Date.now() - new Date(D.mails_lus) > 3600e3)) lireMails(true);
