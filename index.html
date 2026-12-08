@@ -315,7 +315,12 @@ const ECRANS = {
       <div class="small" style="margin-top:8px">Une liaison automatique avec la banque demande un service agréé : en attendant, mets à jour le solde ici ou importe tes relevés depuis le PC.</div></div>`;
   },
   tel() {
-    $("#m").innerHTML = `${D.telephones.map((t, i) => `<div class="card"><b>${esc(t.nom)}</b><div class="small">N° ${esc(t.numero)} • ${esc(t.operateur)}</div>
+    $("#m").innerHTML = `<div class="card"><h2>👨‍👧 Localisation de la famille</h2>
+      <div class="small">Le suivi passe par les outils officiels d'Apple et de Google : l'enfant voit qu'il est partagé, et ça fonctionne même appli fermée.</div>
+      <a class="lien" href="https://www.icloud.com/find" target="_blank">📍 Voir où sont les iPhone (Localiser)<small>Apple : Réglages › ton nom › Partage familial › Partage de position</small></a>
+      <a class="lien" href="https://families.google.com/familylink/" target="_blank">📍 Google Family Link (enfant sur Android)<small>Installe Family Link sur ton tél. et sur le sien, puis relie les comptes</small></a>
+      <a class="lien" href="https://www.google.com/maps" target="_blank">🗺️ Google Maps – partage de position<small>Maps › photo de profil › Partage de position (iPhone ↔ Android)</small></a></div>
+      `+`${D.telephones.map((t, i) => `<div class="card"><b>${esc(t.nom)}</b><div class="small">N° ${esc(t.numero)} • ${esc(t.operateur)}</div>
       <div class="small">IMEI : <span class="secret">${esc(t.imei)}</span> (appuie pour voir)</div>
       <div class="row" style="margin-top:8px"><a class="btn" style="text-align:center;text-decoration:none" target="_blank" href="${t.os === "iPhone" ? "https://www.icloud.com/find" : "https://www.google.com/android/find"}">📍 Localiser</a>
       <button class="btn btn2" onclick="D.telephones.splice(${i},1);fin()">Retirer</button></div></div>`).join("")}
