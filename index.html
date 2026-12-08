@@ -307,6 +307,7 @@ function formProfil(premier) {
   $(premier ? "#app" : "#m").innerHTML = `${premier ? '<header><h1>Bienvenue 👋 Crée ton profil</h1></header><main>' : ""}
     ${CHAMPS.map(([g, l]) => `<div class="card"><h2>${g}</h2>${l.map(([k, n, t, s]) => `<label>${n}${s ? " 🔒" : ""}</label>${Array.isArray(t) ? `<select id="p_${k}"><option value="">— choisir —</option>${t.map(o => `<option ${o === p[k] ? "selected" : ""}>${o}</option>`).join("")}</select>` : `<input id="p_${k}" type="${t || "text"}" value="${esc(p[k])}" autocomplete="off">`}`).join("")}</div>`).join("")}
     <div class="card small">🔒 Tout est chiffré sur cet appareil avec ton code. Les montants exacts (soldes, factures) viennent ensuite de tes comptes, via l'onglet Liens.</div>
+    ${premier ? `<label>Déjà un fichier profil.json ou budget_data.json ? Importe-le ici :</label><input type="file" accept=".json,.bmalin" onchange="importer(this.files[0]).then(()=>formProfil(true))">` : ""}
     <button class="btn" onclick="enregProfil(${premier})">${premier ? "Continuer" : "Enregistrer"}</button>
     ${premier ? "" : `<div class="card" style="margin-top:12px"><h2>Données</h2>
       <button class="btn btn2" onclick="exporter()">📤 Exporter une sauvegarde chiffrée</button>
@@ -346,7 +347,8 @@ window.importer = async f => {
     ["ordres", "dettes", "limites"].forEach(k => j[k] && (D[k] = j[k])); D.revenu = j.revenu || D.revenu; D.jour_revenu = j.jour_revenu || D.jour_revenu;
     if (j.energie) for (const k of ["gaz", "elec"]) j.energie[k] && Object.assign(D.energie[k], {solde: j.energie[k].solde, par_jour: j.energie[k].par_jour});
     Object.assign(D.corrections, j.ia_corrections || {});
-  } else return alert("Fichier non reconnu");
+  } else if (j.profil) { Object.assign(D.profil, j.profil); D.revenu = j.revenu || D.revenu; D.jour_revenu = j.jour_revenu || D.jour_revenu; }
+  else return alert("Fichier non reconnu");
   await sauver(); alert("Import terminé ✅"); rendre();
 };
 window.changerPin = async () => { const p = prompt("Nouveau code (6 chiffres min.)"); if (!p || p.length < 6) return; const sel = crypto.getRandomValues(new Uint8Array(16)); localStorage.bm_sel = b64(sel); CLE = await deriver(p, sel); await sauver(); alert("Code changé ✅"); };
