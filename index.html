@@ -130,6 +130,10 @@ const IA = {
     const sorties = this.depenses(deb).reduce((s, p) => s + p.montant, 0);
     const avenir = []; for (let d = new Date(+t + 864e5); d < fin; d = new Date(+d + 864e5))
       D.ordres.forEach(o => { if (+o.jour === d.getDate() && (!o.debut || iso(d) >= o.debut)) avenir.push([new Date(d), o]); });
+    for (let d = new Date(deb); d <= t; d = new Date(+d + 864e5)) D.ordres.forEach(o => {
+      if (+o.jour === d.getDate() && (!o.debut || iso(d) >= o.debut) && !D.paiements.some(p => p.montant > 0 && new Date(p.date + "T12:00") >= deb && Math.abs(p.montant - o.montant) < 1)) avenir.push([new Date(d), {...o, nom: o.nom + " (pas encore vu sur le compte)"}]);
+    });
+    avenir.sort((a, b) => a[0] - b[0]);
     const fixe = avenir.reduce((s, [, o]) => s + +o.montant, 0), nj = Math.max(jours(t, fin), 1), dispo = rent - sorties - fixe;
     const var30 = this.depenses(new Date(+t - 30 * 864e5)).filter(p => !["Loyer", "Ordres / virements", "Énergie", "Extra (hors budget)"].includes(p.cat));
     const rythme = var30.reduce((s, p) => s + p.montant, 0) / 30;
@@ -152,15 +156,15 @@ const IA = {
     ops.forEach(p => { cat[p.cat] = (cat[p.cat] || 0) + p.montant; const k = marchand(p.sujet); mag[k] = (mag[k] || 0) + p.montant; });
     const c = k => cat[k] || 0;
     const net = D.ordres.find(o => /internet/.test(norm(o.nom)));
-    if (net && +net.montant > 20) res.push(["📶 Offre internet sociale", `Avec le RIS, internet à 20 €/mois max (VOO ou Proximus en Wallonie) au lieu de ${Math.round(net.montant)} €.`, net.montant - 20, "https://economie.fgov.be/fr/themes/line/offre-internet-sociale"]);
+    if (net && +net.montant > 20 && /RIS|handicap|Autre|^$/.test(D.profil.revenu_type || "")) res.push(["📶 Offre internet sociale", `Avec le RIS, internet à 20 €/mois max (selon les opérateurs de ta région) au lieu de ${Math.round(net.montant)} €.`, net.montant - 20, "https://economie.fgov.be/fr/themes/line/offre-internet-sociale"]);
     const liv = c("Livraison / resto") + c("Snack"); if (liv > 15) res.push(["🍔 Livraison & snacks", `${Math.round(liv)} € en 30 jours. Cuisiner en lot ou Too Good To Go (invendus à prix réduit).`, liv * .6, "https://www.toogoodtogo.com/fr-be"]);
     const chers = Object.entries(mag).filter(([k]) => /carrefour|crf|intermarche|delhaize|spar/.test(k)).reduce((s, x) => s + x[1], 0);
     if (chers > 20) res.push(["🛒 Supermarchés chers", `${Math.round(chers)} € chez Carrefour/Intermarché/Delhaize. Le même panier est souvent moins cher chez Lidl, Aldi ou Colruyt.`, chers * .15, "https://www.promobutler.be/fr"]);
     if (c("Courses") > 50) res.push(["📰 Promos de la semaine", "Compare les folders avant les courses et fais une liste.", c("Courses") * .08, "https://www.myshopi.com/fr-be"]);
-    if (c("Carburant") > 30) res.push(["⛽ Carburant", `${Math.round(c("Carburant"))} € en 30 jours. Vérifie la station la moins chère autour de Tournai.`, c("Carburant") * .06, "https://carbu.com/belgique/"]);
+    if (c("Carburant") > 30) res.push(["⛽ Carburant", `${Math.round(c("Carburant"))} € en 30 jours. Vérifie la station la moins chère près de chez toi.`, c("Carburant") * .06, "https://carbu.com/belgique/"]);
     if (c("Tabac") > 30) res.push(["🚬 Tabac", `${Math.round(c("Tabac"))} € en 30 jours. Réduire de 20 % = ${Math.round(c("Tabac") * .2)} €/mois ; Tabacstop est gratuit.`, c("Tabac") * .2, "https://www.tabacstop.be"]);
     const sh = c("Achats en ligne") + c("Shopping"); if (sh > 40) res.push(["🛍️ Petits achats & en ligne", `${Math.round(sh)} € (Action, eBay, PayPal…). Règle des 48 h avant tout achat non prévu.`, sh * .3, ""]);
-    res.push(["🔥 Tarif social énergie", "Demande Ores en cours : gaz et électricité moins chers une fois actif.", 0, "https://www.ores.be/particuliers-et-professionnels/clients-proteges"]);
+    res.push(["🔥 Tarif social énergie", "Si tu as le RIS, une allocation CPAS ou le statut BIM, tu as droit au tarif social : demande-le à ton fournisseur ou à ton CPAS.", 0, "https://economie.fgov.be/fr/themes/energie/prix-de-lenergie/tarif-social-pour-lenergie"]);
     res.push(["⚡ Comparer l'énergie", "Comparateur officiel wallon (CWaPE).", 0, "https://www.compacwape.be"]);
     return res.sort((a, b) => b[2] - a[2]);
   },
@@ -178,7 +182,7 @@ const IA = {
     }
     if (pv.finPrevue < 0) al.push(["Risque de découvert", `il manquera ~${Math.round(-pv.finPrevue)} € avant le ${pv.fin.toLocaleDateString("fr-BE")}`, 1]);
     pv.avenir.filter(([d]) => jours(t, d) <= 3).forEach(([d, o]) => al.push(["Prélèvement proche", `${o.nom} : ${eur(+o.montant)} le ${d.toLocaleDateString("fr-BE")}`]));
-    for (const k of ["gaz", "elec"]) { const e = D.energie[k], j = e.solde / Math.max(e.par_jour, .01); if (j < 3) al.push([`Compteur ${k}`, e.solde <= 0 ? `sur le crédit de secours (${eur(e.solde)}) → recharger` : `plus que ~${Math.floor(j)} jour(s)`, e.solde <= 0]); }
+    if (D.energie.budget !== false) for (const k of ["gaz", "elec"].filter(k => D.energie[k].date || D.energie[k].solde)) { const e = D.energie[k], j = e.solde / Math.max(e.par_jour, .01); if (j < 3) al.push([`Compteur ${k}`, e.solde <= 0 ? `sur le crédit de secours (${eur(e.solde)}) → recharger` : `plus que ~${Math.floor(j)} jour(s)`, e.solde <= 0]); }
     return al;
   },
   finDettes() {
@@ -210,7 +214,7 @@ const IA = {
       const e = D.energie[a.k], avant = e.solde, nv = a.t === "recharge" ? Math.round((e.solde + a.mt) * 100) / 100 : a.mt;
       if (e.date && a.t === "solde") { const nj = (Date.now() - new Date(e.date)) / 864e5; if (nj > .5) { const c = (avant + (e.rech || 0) - nv) / nj; if (c > 0 && c < 20) e.par_jour = Math.round((e.par_jour * 2 + c) / 3 * 100) / 100; } }
       e.solde = nv; e.date = new Date().toISOString(); e.rech = a.t === "recharge" ? (e.rech || 0) + a.mt : 0;
-      if (a.t === "recharge") D.paiements.push({id: "m" + Date.now(), date: iso(d), sujet: `Recharge Ores ${nom[a.k]}`, montant: a.mt, cat: "Énergie", src: "manuel"});
+      if (a.t === "recharge") D.paiements.push({id: "m" + Date.now(), date: iso(d), sujet: `Recharge compteur ${nom[a.k]}`, montant: a.mt, cat: "Énergie", src: "manuel"});
       return `✅ ${a.t === "recharge" ? `Recharge ${nom[a.k]} de ${eur(a.mt)} ajoutée.` : `Solde ${nom[a.k]} mis à jour.`} Solde : ${eur(nv)} (≈ ${Math.max(0, Math.floor(nv / e.par_jour))} jour(s)).`;
     }
     const cat = a.cat || this.categorie(a.lib);
@@ -265,15 +269,50 @@ const IA = {
 };
 
 /* ================= Liens utiles ================= */
-const LIENS = [
-  ["Banque & argent", [["Beobank – connexion", "https://www.beobank.be/fr/identification/authentification.html"], ["MyMinfin (impôts, SPF Finances)", "https://eservices.minfin.fgov.be/myminfin-web/"], ["Itsme", "https://www.itsme-id.com/fr-BE"]]],
-  ["Énergie & télécom", [["Ores – recharger le compteur", "https://recharger.ores.be"], ["Ores – tarif social / clients protégés", "https://www.ores.be/particuliers-et-professionnels/clients-proteges"], ["BASE – espace client", "https://www.base.be/fr/espace-client"], ["Eneco – mon compte", "https://www.eneco.be/fr/"]]],
-  ["Social & santé", [["CPAS de Tournai", "https://www.cpastournai.be"], ["Mutualité chrétienne – Ma MC", "https://www.mc.be"], ["MyHealth (dossier santé)", "https://www.myhealth.belgium.be"], ["Mon dossier (Registre national)", "https://mondossier.rrn.fgov.be"], ["Médiateur de dettes – info (Wallonie)", "https://www.observatoire-credit.be"]]],
-  ["Huissiers", [["Delangre", "https://www.google.com/search?q=huissier+Delangre+Tournai"], ["Pro-Actio", "https://www.pro-actio.be"], ["Proximilex", "https://www.proximilex.be"], ["Flanderijn", "https://www.flanderijn.be"]]],
-  ["Téléphone perdu ou volé", [["Android – Localiser mon appareil", "https://www.google.com/android/find"], ["iPhone – Localiser (iCloud)", "https://www.icloud.com/find"], ["BASE – bloquer la carte SIM", "https://www.base.be/fr/support"], ["Déclarer un vol (police)", "https://www.police-on-web.be"]]]
-];
+const URLS = {
+  banque: {"Beobank": "https://www.beobank.be", "BNP Paribas Fortis": "https://www.bnpparibasfortis.be", "Belfius": "https://www.belfius.be", "ING": "https://www.ing.be",
+    "KBC / CBC": "https://www.cbc.be", "Argenta": "https://www.argenta.be", "Crelan": "https://www.crelan.be", "AXA / Crelan": "https://www.crelan.be", "Keytrade": "https://www.keytradebank.be",
+    "bpost banque": "https://www.bpostbank.be", "Revolut": "https://www.revolut.com", "N26": "https://n26.com"},
+  mutuelle: {"Mutualité chrétienne (MC)": "https://www.mc.be", "Solidaris": "https://www.solidaris.be", "Partenamut": "https://www.partenamut.be", "Mutualité libérale": "https://www.ml.be",
+    "Mutualité neutre": "https://www.mutualite-neutre.be", "Helan": "https://www.helan.be", "CAAMI": "https://www.caami-hziv.fgov.be", "HR Rail": "https://www.hr-rail.be"},
+  operateur: {"BASE": "https://www.base.be/fr/espace-client", "Proximus": "https://www.proximus.be", "Orange": "https://www.orange.be", "Telenet": "https://www.telenet.be",
+    "VOO": "https://www.voo.be", "Scarlet": "https://www.scarlet.be", "Mobile Vikings": "https://mobilevikings.be"},
+  gestionnaire: {"Ores": "https://www.ores.be", "Resa": "https://www.resa.be", "AIEG": "https://www.aieg.be", "Fluvius": "https://www.fluvius.be", "Sibelga": "https://www.sibelga.be"},
+  energie: {"Engie": "https://www.engie.be", "Luminus": "https://www.luminus.be", "TotalEnergies": "https://www.totalenergies.be", "Eneco": "https://www.eneco.be", "Mega": "https://www.mega.be", "Octa+": "https://www.octaplus.be"}
+};
+const RECHARGE = {"Ores": "https://recharger.ores.be", "Resa": "https://www.resa.be", "Fluvius": "https://www.fluvius.be", "Sibelga": "https://www.sibelga.be"};
+window.lienRecharge = () => { const g = D.profil.gestionnaire, u = RECHARGE[g]; return u ? `<a class="lien" href="${u}" target="_blank">Recharger le compteur (${esc(g)})<small>${u.replace("https://", "")}</small></a>` : ""; };
+const gg = q => "https://www.google.com/search?q=" + encodeURIComponent(q);
+function LIENS() {
+  const p = D.profil, L = [], u = (k) => p[k] && URLS[k][p[k]] ? [[p[k], URLS[k][p[k]]]] : [];
+  L.push(["Banque & argent", [...u("banque"), ["MyMinfin (impôts)", "https://eservices.minfin.fgov.be/myminfin-web/"], ["Itsme", "https://www.itsme-id.com/fr-BE"]]]);
+  L.push(["Énergie & télécom", [...u("gestionnaire"), ...(RECHARGE[p.gestionnaire] ? [["Recharger le compteur", RECHARGE[p.gestionnaire]]] : []), ...u("energie"), ...u("operateur"),
+    ["Tarif social énergie", "https://economie.fgov.be/fr/themes/energie/prix-de-lenergie/tarif-social-pour-lenergie"], ["Offre internet sociale", "https://economie.fgov.be/fr/themes/line/offre-internet-sociale"]]]);
+  L.push(["Social & santé", [...(p.cpas === "Oui" ? [["Mon CPAS" + (p.ville ? " (" + p.ville + ")" : ""), gg("CPAS " + (p.ville || ""))]] : []), ...u("mutuelle"),
+    ["MyHealth", "https://www.myhealth.belgium.be"], ["Mon dossier (Registre national)", "https://mondossier.rrn.fgov.be"], ["Aide pour mes dettes (médiation)", gg("médiation de dettes " + (p.ville || ""))]]]);
+  const hu = [...new Set(D.dettes.map(x => x.huissier).filter(h => h && h !== "-"))];
+  if (hu.length) L.push(["Mes huissiers / créanciers", hu.map(h => [h, gg("huissier " + h)])]);
+  L.push(["Famille & téléphones", [["iPhone – Localiser", "https://www.icloud.com/find"], ["Android – Localiser mon appareil", "https://www.google.com/android/find"],
+    ["Google Family Link", "https://families.google.com/familylink/"], ["Déclarer un vol (police)", "https://www.police-on-web.be"]]]);
+  return L;
+}
 
 /* ================= Écrans ================= */
+const SCRIPT_GMAIL = `// Budget Malin - lecteur de mails (tourne dans ton compte Google)
+var JETON = "JETON_ICI";
+var MOTS = '(paiement OR facture OR prelevement OR domiciliation OR virement OR commande OR recu OR payment OR invoice OR receipt OR rappel OR huissier)';
+function doGet(e) {
+  if (!e || !e.parameter || e.parameter.t !== JETON) return sortie({erreur: "acces refuse"});
+  var jours = Math.min(Number(e.parameter.j || 30), 90), res = [];
+  var re = /(\\d{1,3}(?:[ .]\\d{3})*,\\d{2}|\\d+[.,]\\d{2})\\s?(?:\\u20ac|EUR)|\\u20ac\\s?(\\d+[.,]\\d{2})/;
+  var fils = GmailApp.search(MOTS + " newer_than:" + jours + "d", 0, 100);
+  for (var i = 0; i < fils.length; i++) { var msgs = fils[i].getMessages();
+    for (var k = 0; k < msgs.length; k++) { var m = msgs[k], txt = m.getSubject() + " " + m.getPlainBody().slice(0, 3000), x = txt.match(re);
+      res.push({id: m.getId(), date: Utilities.formatDate(m.getDate(), "Europe/Brussels", "yyyy-MM-dd"), de: m.getFrom().replace(/<.*>/, "").replace(/"/g, "").trim(),
+        sujet: m.getSubject().slice(0, 90), montant: x ? parseFloat((x[1] || x[2]).replace(/[ .](?=\\d{3})/g, "").replace(",", ".")) : null}); } }
+  return sortie({mails: res});
+}
+function sortie(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }`;
 let ONGLET = "accueil";
 const TABS = [["accueil", "🏠", "Accueil"], ["ia", "🤖", "Assistant"], ["depenses", "🧾", "Dépenses"], ["energie", "🔥", "Énergie"], ["dettes", "📉", "Dettes"], ["epargne", "🐷", "Épargne"], ["eco", "💡", "Économies"], ["tel", "📱", "Téléphone"], ["mails", "✉️", "Mails"], ["liens", "🔗", "Liens"], ["profil", "👤", "Profil"]];
 function rendre() {
@@ -311,8 +350,7 @@ const ECRANS = {
       <div class="tuiles">
         ${tuile("💶", "Disponible", eur(pv.dispo), "après prélèvements", "depenses", pv.dispo < 0)}
         ${tuile("📅", "Prochain prélèvement", prochain ? eur(+prochain[1].montant) : "—", prochain ? `${esc(prochain[1].nom).slice(0, 22)} • ${prochain[0].toLocaleDateString("fr-BE", {day: "numeric", month: "short"})}` : "rien avant le revenu", "depenses")}
-        ${tuile("🔥", "Gaz", eur(g.solde), `≈ ${jg} jour(s)`, "energie", jg < 3)}
-        ${tuile("⚡", "Électricité", eur(e.solde), `≈ ${je} jour(s)`, "energie", je < 3)}
+        ${D.energie.budget !== false ? tuile("🔥", "Gaz", eur(g.solde), `≈ ${jg} jour(s)`, "energie", jg < 3) + tuile("⚡", "Électricité", eur(e.solde), `≈ ${je} jour(s)`, "energie", je < 3) : ""}
         ${(() => { const es = IA.estimation(); return tuile("🗓️", "Factures mois prochain", eur(es.total), es.solde >= 0 ? `reste ~${Math.round(es.solde)} €` : `manque ~${Math.round(-es.solde)} €`, "estim", es.solde < 0); })()}
         ${tuile("📉", "Dettes", eur(dettes), `${D.dettes.length} dossiers`, "dettes")}
         ${tuile("🐷", "Épargne", eur(D.epargne.reduce((s, x) => s + +x.solde, 0)), `${D.epargne.length} compte(s)`, "epargne")}
@@ -346,7 +384,7 @@ const ECRANS = {
       <div class="big ${e.solde <= 0 ? "neg" : ""}">${eur(e.solde)}</div><div class="small">≈ ${Math.max(0, Math.floor(j))} jour(s) à ${eur(e.par_jour)}/jour</div>
       <div class="row"><input id="r${k}" type="number" step="0.01" inputmode="decimal" placeholder="Recharge €"><button class="btn" onclick="agirTxt('recharge ${k} '+$('#r${k}').value)">Recharger</button></div>
       <div class="row"><input id="s${k}" type="number" step="0.01" inputmode="decimal" placeholder="Solde lu sur le compteur"><button class="btn btn2" onclick="agirTxt('solde ${k} '+$('#s${k}').value)">Mettre à jour</button></div></div>`; }).join("") +
-      `<a class="lien" href="https://recharger.ores.be" target="_blank">Recharger chez Ores<small>recharger.ores.be</small></a>`;
+      lienRecharge();
   },
   dettes() {
     $("#m").innerHTML = `<div class="card"><h2>Total : ${eur(D.dettes.reduce((s, x) => s + +x.montant, 0))}</h2>${IA.finDettes().map(([x, t], i) => `<div class="li"><div>${esc(x.creancier)}<div class="small">${esc(x.huissier)} • ${esc(x.ref)} • ${t}</div></div>
@@ -383,7 +421,7 @@ const ECRANS = {
       <div class="small" style="margin-top:8px">La localisation passe par Google ou Apple (à activer sur le téléphone). L'IMEI sert à bloquer le téléphone chez l'opérateur et à porter plainte en cas de vol.</div></div>`;
   },
   liens() {
-    $("#m").innerHTML = LIENS.map(([g, l]) => `<div class="card"><h2>${g}</h2>${l.map(([n, u]) => `<a class="lien" href="${u}" target="_blank" rel="noopener">${n}<small>${u.replace(/^https?:\/\//, "").split("/")[0]}</small></a>`).join("")}</div>`).join("") +
+    $("#m").innerHTML = LIENS().map(([g, l]) => `<div class="card"><h2>${g}</h2>${l.map(([n, u]) => `<a class="lien" href="${u}" target="_blank" rel="noopener">${n}<small>${u.replace(/^https?:\/\//, "").split("/")[0]}</small></a>`).join("")}</div>`).join("") +
       `<div class="card"><h2>Mes liens</h2>${D.liens_perso.map((x, i) => `<div class="li"><a href="${esc(x.u)}" target="_blank">${esc(x.n)}</a><button style="border:0;background:none;color:var(--r)" onclick="D.liens_perso.splice(${i},1);fin()">✕</button></div>`).join("")}
       <div class="row"><input id="ln" placeholder="Nom"><input id="lu" placeholder="https://…"></div><button class="btn btn2" onclick="D.liens_perso.push({n:$('#ln').value,u:$('#lu').value});fin()">Ajouter</button></div>`;
   },
@@ -396,6 +434,17 @@ const ECRANS = {
     $("#m").innerHTML = `<div class="tuiles">${TABS.filter(t => !["accueil", "ia", "depenses", "mails"].includes(t[0])).map(([k, i, n]) => `<div class="tuile" style="text-align:center;padding:20px 8px" onclick="ONGLET='${k}';rendre()"><div style="font-size:30px">${i}</div><b>${n}</b></div>`).join("")}</div>`;
   },
   mails() {
+    if (!D.gmail?.url) {
+      D.gmail ??= {}; D.gmail.token ??= b64(crypto.getRandomValues(new Uint8Array(15))).replace(/[+/=]/g, "x"); sauver();
+      const code = SCRIPT_GMAIL.replace("JETON_ICI", D.gmail.token);
+      $("#m").innerHTML = `<div class="card"><h2>✉️ Relier ta boîte Gmail</h2><div class="small">Une seule fois, 3 minutes. Le script tourne dans TON compte Google : Budget Malin ne voit jamais tes mails.</div>
+        <ol style="padding-left:18px;font-size:14px;line-height:1.5"><li>Copie le code ci-dessous.</li><li>Ouvre <a href="https://script.google.com/home/projects/create" target="_blank">script.google.com</a> (sur ordinateur c'est plus simple), efface tout et colle.</li>
+        <li>Déployer › Nouveau déploiement › ⚙️ Application Web › Exécuter en tant que <b>Moi</b> › Accès <b>Tout le monde</b> › Déployer.</li><li>Autorise (Paramètres avancés › Accéder… › Autoriser).</li><li>Copie le lien qui finit par <b>/exec</b> et colle-le ici.</li></ol>
+        <button class="btn btn2" onclick="navigator.clipboard.writeText(SCRIPT_GMAIL.replace('JETON_ICI',D.gmail.token)).then(()=>this.textContent='✅ Code copié')">📋 Copier le code</button>
+        <input id="gurl2" placeholder="https://script.google.com/macros/s/…/exec"><button class="btn" onclick="D.gmail.url=$('#gurl2').value.trim();fin().then(()=>lireMails())">Relier et lire mes mails</button>
+        <details class="small" style="margin-top:8px"><summary>Voir le code</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(code)}</pre></details></div>`;
+      return;
+    }
     const v = D.mails_a_valider || [];
     $("#m").innerHTML = `<div class="card"><h2>Paiements trouvés dans tes mails</h2><div class="small">${D.mails_lus ? "Dernière lecture : " + new Date(D.mails_lus).toLocaleString("fr-BE") : "Jamais lus"}</div>
       <button class="btn" onclick="lireMails()">✉️ Lire mes mails maintenant</button></div>
@@ -409,7 +458,7 @@ const CHAMPS = [["Identité", [["prenom", "Prénom"], ["nom", "Nom"], ["naissanc
   ["Coordonnées", [["adresse", "Adresse"], ["cp", "Code postal"], ["ville", "Commune"], ["tel", "Téléphone", "tel"], ["email", "E-mail", "email"]]],
   ["Banque & revenus", [["banque", "Banque", ["Beobank", "BNP Paribas Fortis", "Belfius", "ING", "KBC / CBC", "Argenta", "Crelan", "AXA / Crelan", "Keytrade", "bpost banque", "Revolut", "N26", "Autre"]],
     ["revenu_type", "Type de revenu", ["RIS (CPAS)", "Chômage", "Mutuelle (incapacité)", "Salaire", "Pension", "Allocation handicap", "Autre"]],
-    ["revenu", "Montant mensuel €", "number"], ["jour_revenu", "Jour de versement", "number"], ["cpas", "CPAS", ["CPAS de Tournai", "Autre CPAS", "Aucun"]]]],
+    ["revenu", "Montant mensuel €", "number"], ["jour_revenu", "Jour de versement", "number"], ["cpas", "Suivi par un CPAS", ["Oui", "Non"]]]],
   ["Santé", [["mutuelle", "Mutuelle", ["Mutualité chrétienne (MC)", "Solidaris", "Partenamut", "Mutualité libérale", "Mutualité neutre", "Helan", "CAAMI", "HR Rail"]]]],
   ["Fournisseurs", [["gestionnaire", "Réseau énergie", ["Ores", "Resa", "AIEG", "Fluvius", "Sibelga"]], ["energie", "Fournisseur énergie", ["Compteur à budget (Ores)", "Engie", "Luminus", "TotalEnergies", "Eneco", "Mega", "Octa+", "Autre"]],
     ["operateur", "Opérateur télécom", ["BASE", "Proximus", "Orange", "Telenet", "VOO", "Scarlet", "Mobile Vikings", "Autre"]]]]];
@@ -425,7 +474,9 @@ function formProfil(premier) {
       <button class="btn btn2" onclick="D.gmail={...(D.gmail||{}),url:$('#gurl').value.trim()};fin().then(()=>lireMails())">Enregistrer et lire mes mails</button>
       <button class="btn btn2" onclick="exporter()">📤 Exporter une sauvegarde chiffrée</button>
       <label>Importer une sauvegarde ou le fichier budget_data.json du PC</label><input type="file" accept=".json,.bmalin" onchange="importer(this.files[0])">
+      <button class="btn btn2" onclick="config(0)">⚙️ Refaire la configuration (paiements, dettes, énergie, plafonds)</button>
       <button class="btn btn2" onclick="changerPin()">Changer le code</button>
+      <div class="small" style="margin:10px 0">🔒 Confidentialité : toutes tes données restent sur ce téléphone, chiffrées avec ton code. Budget Malin n'a aucun serveur et ne voit rien. Si tu effaces l'appli ou oublies ton code, les données sont perdues : pense à exporter une sauvegarde.</div>
       <button class="btn" style="background:var(--r)" onclick="if(confirm('Tout effacer sur cet appareil ?')){localStorage.clear();location.reload()}">Tout effacer</button></div>`}${premier ? "</main>" : ""}`;
 }
 /* ================= Actions ================= */
@@ -435,8 +486,37 @@ window.enregProfil = async premier => {
   CHAMPS.forEach(([, l]) => l.forEach(([k]) => D.profil[k] = $("#p_" + k).value.trim()));
   D.revenu = +D.profil.revenu || 0; D.jour_revenu = +D.profil.jour_revenu || 27; delete D.profil.revenu; delete D.profil.jour_revenu;
   if (!D.profil.prenom) return alert("Mets au moins ton prénom.");
-  await sauver(); ONGLET = "accueil"; rendre();
+  await sauver(); if (premier && !D.configure) return config(); ONGLET = "accueil"; rendre();
 };
+window.config = (etape = 0) => {
+  const E = [
+    ["📅 Tes paiements fixes", "Loyer, ordres permanents, abonnements… Tout ce qui part chaque mois.",
+      `${D.ordres.map((o, i) => `<div class="li"><span>${esc(o.nom)} <span class="small">le ${o.jour}</span></span><span>${eur(+o.montant)} <button style="border:0;background:none;color:var(--r)" onclick="D.ordres.splice(${i},1);config(0)">✕</button></span></div>`).join("")}
+      <select id="cn" onchange="if(this.value==='…')this.outerHTML='<input id=cn placeholder=Nom>'"><option>Loyer</option><option>Internet / TV</option><option>GSM</option><option>Assurance</option><option>Crèche / école</option><option>Pension alimentaire</option><option>Crédit</option><option>Huissier</option><option>Eau</option><option>…</option></select>
+      <div class="row"><input id="cm" type="number" inputmode="decimal" placeholder="Montant €"><input id="cj" type="number" min="1" max="31" placeholder="Jour du mois"></div>
+      <button class="btn btn2" onclick="if(+$('#cm').value){D.ordres.push({nom:$('#cn').value,montant:+$('#cm').value,jour:+$('#cj').value||1});config(0)}">+ Ajouter</button>`],
+    ["📉 Tes dettes", "Facultatif. Pour suivre ce qu'il reste et quand ce sera fini.",
+      `${D.dettes.map((x, i) => `<div class="li"><span>${esc(x.creancier)}<div class="small">${esc(x.huissier || "")} • ${eur(+x.mensuel)}/mois</div></span><span>${eur(+x.montant)} <button style="border:0;background:none;color:var(--r)" onclick="D.dettes.splice(${i},1);config(1)">✕</button></span></div>`).join("")}
+      <input id="xc" placeholder="Créancier (ex : SPF Finances)"><input id="xh" placeholder="Huissier (s'il y en a un)">
+      <div class="row"><input id="xm" type="number" inputmode="decimal" placeholder="Reste dû €"><input id="xe" type="number" inputmode="decimal" placeholder="€ / mois"></div>
+      <button class="btn btn2" onclick="if($('#xc').value){D.dettes.push({creancier:$('#xc').value,huissier:$('#xh').value,ref:'',montant:+$('#xm').value,mensuel:+$('#xe').value,interet_jour:0});config(1)}">+ Ajouter</button>`],
+    ["🔥 Ton énergie", "Compteur à budget (prépayé) ? Indique ce qu'il affiche, l'appli calcule combien de jours il te reste.",
+      `<label>Compteur à budget</label><select id="cb"><option value="1" ${D.energie.budget !== false ? "selected" : ""}>Oui</option><option value="0" ${D.energie.budget === false ? "selected" : ""}>Non, je paie une facture</option></select>
+      <div class="row"><div><label>Solde gaz €</label><input id="sg" type="number" step="0.01" value="${D.energie.gaz.solde || ""}"></div><div><label>Solde élec €</label><input id="se" type="number" step="0.01" value="${D.energie.elec.solde || ""}"></div></div>
+      <div class="row"><div><label>Gaz €/jour</label><input id="pg" type="number" step="0.1" value="${D.energie.gaz.par_jour}"></div><div><label>Élec €/jour</label><input id="pe" type="number" step="0.1" value="${D.energie.elec.par_jour}"></div></div>
+      <div class="small">Pas sûr ? Laisse les valeurs proposées, l'appli les corrige toute seule avec tes relevés.</div>`],
+    ["🎯 Tes plafonds", "Combien tu veux dépenser au maximum par mois. L'appli te prévient avant de dépasser.",
+      Object.entries(D.limites).map(([c, l]) => `<div class="row" style="align-items:center"><span>${c}</span><input class="lim" data-c="${c}" type="number" value="${l}" style="max-width:110px"></div>`).join("")]];
+  const [t, sous, corps] = E[etape];
+  $("#app").innerHTML = `<header><h1>Configuration ${etape + 1}/${E.length}</h1></header><main><div class="card"><h2>${t}</h2><div class="small" style="margin-bottom:10px">${sous}</div>${corps}</div>
+    <div class="row">${etape ? `<button class="btn btn2" onclick="sauveEtape(${etape});config(${etape - 1})">← Retour</button>` : ""}<button class="btn" onclick="sauveEtape(${etape});${etape < E.length - 1 ? `config(${etape + 1})` : "finConfig()"}">${etape < E.length - 1 ? "Suivant →" : "Terminer ✓"}</button></div>
+    <div class="small" style="text-align:center;margin-top:10px">Tu pourras tout modifier plus tard.</div></main>`;
+};
+window.sauveEtape = e => {
+  if (e === 2) { D.energie.budget = $("#cb").value === "1"; for (const [k, a, b] of [["gaz", "#sg", "#pg"], ["elec", "#se", "#pe"]]) { D.energie[k].solde = +$(a).value || 0; D.energie[k].par_jour = +$(b).value || D.energie[k].par_jour; D.energie[k].date = new Date().toISOString(); } }
+  if (e === 3) document.querySelectorAll(".lim").forEach(i => D.limites[i.dataset.c] = +i.value || 0);
+};
+window.finConfig = async () => { D.configure = true; await sauver(); ONGLET = "accueil"; rendre(); };
 window.agirTxt = async t => { const a = IA.comprendre(t); if (!a) return alert("Montant manquant"); const r = IA.agir(a); await sauver(); rendre(); return r; };
 window.rapideDe = async k => {
   const q = k === "dep" ? prompt("Dépense : montant et magasin (ex : 12,50 Lidl)") : prompt(`Montant rechargé en ${k === "gaz" ? "gaz" : "électricité"} (€)`);
@@ -468,7 +548,7 @@ window.importer = async f => {
     if (j.profil) Object.assign(D.profil, j.profil); if (j.gmail) D.gmail = j.gmail;
   } else if (j.profil) { Object.assign(D.profil, j.profil); D.revenu = j.revenu || D.revenu; D.jour_revenu = j.jour_revenu || D.jour_revenu; }
   else return alert("Fichier non reconnu");
-  await sauver(); alert("Import terminé ✅"); rendre();
+  if (D.ordres.length) D.configure = true; await sauver(); alert("Import terminé ✅"); rendre();
 };
 window.changerPin = async () => { const p = prompt("Nouveau code (6 chiffres min.)"); if (!p || p.length < 6) return; const sel = crypto.getRandomValues(new Uint8Array(16)); localStorage.bm_sel = b64(sel); CLE = await deriver(p, sel); await sauver(); alert("Code changé ✅"); };
 
