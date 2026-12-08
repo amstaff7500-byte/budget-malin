@@ -93,7 +93,7 @@ let CLE_SYNC = null, minSync = null, enSync = false;
 const hsh = v => { const s = JSON.stringify(v ?? null); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return String(h); };
 function versDoc() {
   const doc = {}; CLES_SYNC.forEach(k => doc[k] = D[k]);
-  doc.energie = {gaz: D.energie.gaz, elec: D.energie.elec}; doc.paiements = D.paiements; doc.supprimes = D.supprimes || []; return doc;
+  doc.energie = {gaz: D.energie.gaz, elec: D.energie.elec, tarifs: D.energie.tarifs}; doc.paiements = D.paiements; doc.supprimes = D.supprimes || []; return doc;
 }
 async function synchro(silence = true) {
   if (!CLE_SYNC || !D?.gmail?.url || enSync) return; enSync = true;
@@ -106,7 +106,7 @@ async function synchro(silence = true) {
     if (distant) {
       const dm = distant.majk || {};
       CLES_SYNC.forEach(k => { if (k in distant && (dm[k] || 0) > (et.majk[k] || 0)) {
-        if (k === "energie") { for (const s of ["gaz", "elec"]) if (distant.energie?.[s]) Object.assign(D.energie[s], distant.energie[s]); }
+        if (k === "energie") { for (const s of ["gaz", "elec"]) if (distant.energie?.[s]) Object.assign(D.energie[s], distant.energie[s]); if (distant.energie?.tarifs) D.energie.tarifs = distant.energie.tarifs; }
         else D[k] = distant[k];
         et.majk[k] = dm[k]; } });
       const sup = new Set([...(D.supprimes || []), ...(distant.supprimes || [])]); D.supprimes = [...sup];
@@ -134,8 +134,12 @@ function dedoublonner() {
   if (vire.length) { D.paiements = D.paiements.filter(p => !vire.includes(p.id)); D.supprimes = [...new Set([...(D.supprimes || []), ...vire])]; }
   return vire.length;
 }
+/* tarif social fédéral CREG, 4e trimestre 2026 (c€/kWh TVA 6 % comprise) */
+const TARIF_SOCIAL = {periode: "01/10 au 31/12/2026", elec: 26.851, gaz: 6.082};
+const parJour = k => { const e = D.energie[k], t = D.energie.tarifs || {};
+  return t.social_actif && t[k] && !t.social_depuis_mesure ? +(e.par_jour * TARIF_SOCIAL[k] / t[k]).toFixed(2) : e.par_jour; };
 /* solde estimé du compteur : dernier solde connu − consommation depuis */
-const soldeE = k => { const e = D.energie[k]; if (!e.date) return +e.solde || 0; const nj = Math.max(0, (Date.now() - new Date(e.date)) / 864e5); return Math.round(((+e.solde || 0) - (e.par_jour || 0) * nj) * 100) / 100; };
+const soldeE = k => { const e = D.energie[k]; if (!e.date) return +e.solde || 0; const nj = Math.max(0, (Date.now() - new Date(e.date)) / 864e5); return Math.round(((+e.solde || 0) - (parJour(k) || 0) * nj) * 100) / 100; };
 const preparerSync = async pin => { if (D?.gmail?.token) CLE_SYNC = await deriver(pin, enc.encode(D.gmail.token)); };
 let minuteur, cacheLe = 0; const verrouAuto = () => { clearTimeout(minuteur); minuteur = setTimeout(() => { CLE = null; D = null; ecranPin(); }, 15 * 60000); };
 ["click", "keydown", "touchstart"].forEach(e => addEventListener(e, () => CLE && verrouAuto()));
@@ -506,11 +510,17 @@ const ECRANS = {
       <button class="btn btn2" onclick="D.ordres.push({nom:$('#on').value,montant:+$('#om').value,jour:+$('#oj').value});fin()">Ajouter l'ordre</button></div>`;
   },
   energie() {
-    $("#m").innerHTML = ["gaz", "elec"].map(k => { const e = {...D.energie[k], solde: soldeE(k)}, j = e.solde / Math.max(e.par_jour, .01); return `<div class="card"><h2>${k === "gaz" ? "🔥 Gaz" : "⚡ Électricité"}</h2>
+    $("#m").innerHTML = ["gaz", "elec"].map(k => { const e = {...D.energie[k], solde: soldeE(k), par_jour: parJour(k)}, j = e.solde / Math.max(e.par_jour, .01); return `<div class="card"><h2>${k === "gaz" ? "🔥 Gaz" : "⚡ Électricité"}</h2>
       <div class="big ${e.solde <= 0 ? "neg" : ""}">${eur(e.solde)}</div><div class="small">≈ ${Math.max(0, Math.floor(j))} jour(s) à ${eur(e.par_jour)}/jour</div>
       <div class="row"><input id="r${k}" type="number" step="0.01" inputmode="decimal" placeholder="Recharge €"><button class="btn" onclick="agirTxt('recharge ${k} '+$('#r${k}').value)">Recharger</button></div>
       <div class="row"><input id="s${k}" type="number" step="0.01" inputmode="decimal" placeholder="Solde lu sur le compteur"><button class="btn btn2" onclick="agirTxt('solde ${k} '+$('#s${k}').value)">Mettre à jour</button></div></div>`; }).join("") +
-      lienRecharge();
+      lienRecharge() + `<div class="card"><h2>💶 Tarifs en vigueur</h2>
+        <div class="small" style="margin-bottom:8px">Les estimations utilisent ta <b>consommation réelle mesurée</b> sur ton compteur (donc ton vrai prix actuel). Indique ton prix du kWh (sur ta facture ou ton compte Ores) pour voir l'effet du tarif social.</div>
+        <div class="row"><div><label>Mon prix élec (c€/kWh)</label><input id="te" type="number" step="0.001" value="${D.energie.tarifs?.elec || ""}"></div><div><label>Mon prix gaz (c€/kWh)</label><input id="tg" type="number" step="0.001" value="${D.energie.tarifs?.gaz || ""}"></div></div>
+        <div class="al" style="background:#eef7f2;border-color:#cfe9dc">Tarif social (CREG, ${TARIF_SOCIAL.periode}) : <b>élec ${TARIF_SOCIAL.elec} c€</b> • <b>gaz ${TARIF_SOCIAL.gaz} c€</b> par kWh, TVA comprise.
+        ${D.energie.tarifs?.elec && D.energie.tarifs?.gaz ? `<br>Avec le tarif social : élec ≈ ${eur(D.energie.elec.par_jour * TARIF_SOCIAL.elec / D.energie.tarifs.elec)}/jour au lieu de ${eur(D.energie.elec.par_jour)} • gaz ≈ ${eur(D.energie.gaz.par_jour * TARIF_SOCIAL.gaz / D.energie.tarifs.gaz)}/jour au lieu de ${eur(D.energie.gaz.par_jour)}` : ""}</div>
+        <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input id="ts" type="checkbox" style="width:auto;margin:0" ${D.energie.tarifs?.social_actif ? "checked" : ""}> Le tarif social est actif chez moi</label>
+        <button class="btn btn2" onclick="D.energie.tarifs={...(D.energie.tarifs||{}),elec:+$('#te').value||0,gaz:+$('#tg').value||0,social_actif:$('#ts').checked};fin()">Enregistrer</button></div>`;
   },
   dettes() {
     $("#m").innerHTML = `<div class="card"><h2>Total : ${eur(D.dettes.reduce((s, x) => s + +x.montant, 0))}</h2>${IA.finDettes().map(([x, t], i) => `<div class="li"><div>${esc(x.creancier)}<div class="small">${esc(x.huissier)} • ${esc(x.ref)} • ${t}</div></div>
