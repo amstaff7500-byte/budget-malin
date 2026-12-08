@@ -33,6 +33,13 @@ a.lien small{display:block;color:var(--g)}
 h2{font-size:16px;margin:4px 0 10px}.lock{max-width:340px;margin:12vh auto;text-align:center}
 .pin{font-size:28px;letter-spacing:12px;text-align:center}.hide{display:none}
 .bar{height:8px;background:#eee;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--v)}
+.hero{background:linear-gradient(135deg,#1f8a5b,#2bb673);color:#fff;border-radius:20px;padding:16px;margin-bottom:12px;box-shadow:0 6px 18px #1f8a5b44}
+.hero.rouge{background:linear-gradient(135deg,#b03a2e,#e67e22);box-shadow:0 6px 18px #b03a2e44}
+.hs{font-size:15px;opacity:.9}.hrow{display:flex;align-items:center;gap:14px;margin-top:6px}.hb{font-size:30px;font-weight:800}.hl{font-size:13px;opacity:.9}
+.actions{display:flex;gap:8px;margin-bottom:12px;overflow-x:auto}.actions button{flex:1;min-width:62px;background:#fff;border:0;border-radius:14px;padding:10px 4px;font-size:12px;color:var(--t);box-shadow:0 1px 3px #0001;position:relative}
+.actions b{display:block;font-size:22px;margin-bottom:2px}.actions i{position:absolute;top:4px;right:8px;background:var(--r);color:#fff;border-radius:9px;font-size:10px;padding:1px 6px;font-style:normal}
+.tuiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.tuile{background:#fff;border-radius:14px;padding:12px;box-shadow:0 1px 3px #0001}
+.ti{font-size:20px}.tv{font-size:19px;font-weight:700;margin:2px 0}.pl{display:flex;justify-content:space-between;margin:8px 0 4px;font-size:14px}
 .secret{filter:blur(5px)}.secret:active{filter:none}
 </style>
 </head>
@@ -219,19 +226,49 @@ const LIENS = [
 let ONGLET = "accueil";
 const TABS = [["accueil", "🏠", "Accueil"], ["ia", "🤖", "Assistant"], ["depenses", "🧾", "Dépenses"], ["energie", "🔥", "Énergie"], ["dettes", "📉", "Dettes"], ["epargne", "🐷", "Épargne"], ["tel", "📱", "Téléphone"], ["mails", "✉️", "Mails"], ["liens", "🔗", "Liens"], ["profil", "👤", "Profil"]];
 function rendre() {
-  $("#app").innerHTML = `<header><h1>Budget Malin</h1><button onclick="verrouiller()" title="Verrouiller">🔒</button></header><main id="m"></main>
-  <nav>${TABS.map(([k, i, n]) => `<button class="${k === ONGLET ? "on" : ""}" onclick="ONGLET='${k}';rendre()"><b>${i}</b>${n}</button>`).join("")}</nav>`;
+  const BAS = [["accueil", "🏠", "Accueil"], ["ia", "🤖", "Assistant"], ["depenses", "🧾", "Dépenses"], ["mails", "✉️", "Mails"], ["plus", "☰", "Plus"]];
+  const titre = (TABS.find(t => t[0] === ONGLET) || ["", "", "Plus"])[2];
+  $("#app").innerHTML = `<header><h1>${ONGLET === "accueil" ? "Budget Malin" : titre}</h1><button onclick="verrouiller()" title="Verrouiller">🔒</button></header><main id="m"></main>
+  <nav>${BAS.map(([k, i, n]) => `<button class="${k === ONGLET || (k === "plus" && !BAS.some(b => b[0] === ONGLET)) ? "on" : ""}" onclick="ONGLET='${k}';rendre()"><b>${i}</b>${n}</button>`).join("")}</nav>`;
   ECRANS[ONGLET]();
 }
 const ECRANS = {
   accueil() {
-    IA.entrainer(); const pv = IA.prevision(), al = IA.alertes();
-    $("#m").innerHTML = `<div class="card"><div class="small">Bonjour ${esc(D.profil.prenom || "")} — tu peux dépenser</div>
-      <div class="big ${pv.finPrevue < 0 ? "neg" : ""}">${eur(pv.parJour)} / jour</div>
-      <div class="small">jusqu'au ${pv.fin.toLocaleDateString("fr-BE")} • dispo après prélèvements : ${eur(pv.dispo)} • fin prévue : ${Math.round(pv.finPrevue)} €</div></div>
-      <div class="card"><h2>Ajout rapide</h2><div class="row"><input id="qa" placeholder="ex : 20 € gaz rechargé, 12 € Lidl"><button class="btn" style="width:auto" onclick="rapide()">OK</button></div><div id="qr" class="small"></div></div>
-      <div class="card"><h2>Alertes</h2>${al.map(([a, b, r]) => `<div class="al ${r ? "r" : ""}"><b>${esc(a)}</b><br>${esc(b)}</div>`).join("") || "Rien d'anormal 👍"}</div>
-      <div class="card"><h2>Plafonds</h2>${Object.entries(D.limites).map(([c, l]) => { const s = IA.depenses(pv.deb, null, c).reduce((x, p) => x + p.montant, 0); return `<div class="small">${c} : ${eur(s)} / ${l} €</div><div class="bar"><i style="width:${Math.min(100, s / l * 100)}%;${s > l ? "background:var(--r)" : ""}"></i></div>`; }).join("<div style=height:6px></div>")}</div>`;
+    IA.entrainer(); const pv = IA.prevision(), al = IA.alertes(), t = auj();
+    const h = new Date().getHours(), salut = h < 12 ? "Bonjour" : h < 18 ? "Bon après-midi" : "Bonsoir";
+    const depJour = IA.depenses(new Date(t.getFullYear(), t.getMonth(), t.getDate())).reduce((s, p) => s + p.montant, 0);
+    const pct = Math.max(0, Math.min(1, pv.parJour > 0 ? 1 - depJour / pv.parJour : 0)), C = 2 * Math.PI * 52;
+    const prochain = pv.avenir[0], g = D.energie.gaz, e = D.energie.elec;
+    const jg = Math.max(0, Math.floor(g.solde / Math.max(g.par_jour, .01))), je = Math.max(0, Math.floor(e.solde / Math.max(e.par_jour, .01)));
+    const dettes = D.dettes.reduce((s, x) => s + +x.montant, 0), nbMails = (D.mails_a_valider || []).length;
+    const graves = al.filter(x => x[2]), autres = al.filter(x => !x[2]);
+    const tuile = (ico, titre, val, sous, onglet, rouge) => `<div class="tuile" onclick="ONGLET='${onglet}';rendre()"><div class="ti">${ico}</div><div class="small">${titre}</div><div class="tv ${rouge ? "neg" : ""}">${val}</div><div class="small">${sous}</div></div>`;
+    $("#m").innerHTML = `
+      <div class="hero ${pv.finPrevue < 0 ? "rouge" : ""}">
+        <div class="hs">${salut} ${esc(D.profil.prenom || "")} 👋</div>
+        <div class="hrow"><svg width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="52" stroke="#ffffff33" stroke-width="12" fill="none"/>
+          <circle cx="64" cy="64" r="52" stroke="#fff" stroke-width="12" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}" transform="rotate(-90 64 64)"/>
+          <text x="64" y="60" text-anchor="middle" fill="#fff" font-size="22" font-weight="700">${Math.max(0, pv.parJour - depJour).toFixed(0)} €</text><text x="64" y="80" text-anchor="middle" fill="#ffffffcc" font-size="11">reste aujourd'hui</text></svg>
+          <div><div class="hb">${eur(pv.parJour)}</div><div class="hl">par jour jusqu'au ${pv.fin.toLocaleDateString("fr-BE", {day: "numeric", month: "long"})}</div>
+          <div class="hl" style="margin-top:8px">Dépensé aujourd'hui : <b>${eur(depJour)}</b></div><div class="hl">${pv.nj} jours restants</div></div></div>
+      </div>
+      <div class="actions">
+        <button onclick="rapideDe('gaz')"><b>🔥</b>Gaz</button><button onclick="rapideDe('elec')"><b>⚡</b>Élec</button>
+        <button onclick="rapideDe('dep')"><b>🧾</b>Dépense</button><button onclick="ONGLET='mails';rendre();lireMails(true)"><b>✉️</b>Mails${nbMails ? `<i>${nbMails}</i>` : ""}</button>
+        <button onclick="ONGLET='ia';rendre()"><b>🤖</b>Assistant</button></div>
+      ${graves.map(([a, b]) => `<div class="al r"><b>⚠️ ${esc(a)}</b><br>${esc(b)}</div>`).join("")}
+      <div class="tuiles">
+        ${tuile("💶", "Disponible", eur(pv.dispo), "après prélèvements", "depenses", pv.dispo < 0)}
+        ${tuile("📅", "Prochain prélèvement", prochain ? eur(+prochain[1].montant) : "—", prochain ? `${esc(prochain[1].nom).slice(0, 22)} • ${prochain[0].toLocaleDateString("fr-BE", {day: "numeric", month: "short"})}` : "rien avant le revenu", "depenses")}
+        ${tuile("🔥", "Gaz", eur(g.solde), `≈ ${jg} jour(s)`, "energie", jg < 3)}
+        ${tuile("⚡", "Électricité", eur(e.solde), `≈ ${je} jour(s)`, "energie", je < 3)}
+        ${tuile("📉", "Dettes", eur(dettes), `${D.dettes.length} dossiers`, "dettes")}
+        ${tuile("🐷", "Épargne", eur(D.epargne.reduce((s, x) => s + +x.solde, 0)), `${D.epargne.length} compte(s)`, "epargne")}
+      </div>
+      <div class="card"><h2>Plafonds du mois</h2>${Object.entries(D.limites).map(([c, l]) => { const s = IA.depenses(pv.deb, null, c).reduce((x, p) => x + p.montant, 0), r = s / l; return `<div class="pl"><span>${c}</span><span class="small">${eur(s)} / ${l} €</span></div><div class="bar"><i style="width:${Math.min(100, r * 100)}%;background:${r > 1 ? "var(--r)" : r > .8 ? "var(--o)" : "var(--v)"}"></i></div>`; }).join("")}</div>
+      ${autres.length ? `<div class="card"><h2>À surveiller</h2>${autres.map(([a, b]) => `<div class="al"><b>${esc(a)}</b><br>${esc(b)}</div>`).join("")}</div>` : ""}
+      <div class="card"><h2>Dernières dépenses</h2>${[...D.paiements].filter(p => p.montant > 0).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).map(p => `<div class="li"><span>${esc(p.sujet)}<div class="small">${p.date.slice(8)}/${p.date.slice(5, 7)} • ${esc(p.cat)}</div></span><b>${eur(p.montant)}</b></div>`).join("") || "—"}
+      <button class="btn btn2" onclick="ONGLET='depenses';rendre()">Tout voir</button></div>`;
   },
   ia() {
     $("#m").innerHTML = `<div class="card"><div id="chat" class="chat">${(D.chat || []).slice(-30).map(m => `<div class="${m[0]}">${esc(m[1])}</div>`).join("") || '<div class="a">' + esc(IA.repondre("?")) + "</div>"}</div>
@@ -292,6 +329,9 @@ const ECRANS = {
       `<div class="card"><h2>Mes liens</h2>${D.liens_perso.map((x, i) => `<div class="li"><a href="${esc(x.u)}" target="_blank">${esc(x.n)}</a><button style="border:0;background:none;color:var(--r)" onclick="D.liens_perso.splice(${i},1);fin()">✕</button></div>`).join("")}
       <div class="row"><input id="ln" placeholder="Nom"><input id="lu" placeholder="https://…"></div><button class="btn btn2" onclick="D.liens_perso.push({n:$('#ln').value,u:$('#lu').value});fin()">Ajouter</button></div>`;
   },
+  plus() {
+    $("#m").innerHTML = `<div class="tuiles">${TABS.filter(t => !["accueil", "ia", "depenses", "mails"].includes(t[0])).map(([k, i, n]) => `<div class="tuile" style="text-align:center;padding:20px 8px" onclick="ONGLET='${k}';rendre()"><div style="font-size:30px">${i}</div><b>${n}</b></div>`).join("")}</div>`;
+  },
   mails() {
     const v = D.mails_a_valider || [];
     $("#m").innerHTML = `<div class="card"><h2>Paiements trouvés dans tes mails</h2><div class="small">${D.mails_lus ? "Dernière lecture : " + new Date(D.mails_lus).toLocaleString("fr-BE") : "Jamais lus"}</div>
@@ -335,6 +375,11 @@ window.enregProfil = async premier => {
   await sauver(); ONGLET = "accueil"; rendre();
 };
 window.agirTxt = async t => { const a = IA.comprendre(t); if (!a) return alert("Montant manquant"); const r = IA.agir(a); await sauver(); rendre(); return r; };
+window.rapideDe = async k => {
+  const q = k === "dep" ? prompt("Dépense : montant et magasin (ex : 12,50 Lidl)") : prompt(`Montant rechargé en ${k === "gaz" ? "gaz" : "électricité"} (€)`);
+  if (!q) return; IA.entrainer(); const a = IA.comprendre(k === "dep" ? "payé " + q : `recharge ${k} ${q}`);
+  if (!a) return alert("Pas compris"); const r = IA.agir(a); await sauver(); rendre(); setTimeout(() => alert(r), 50);
+};
 window.rapide = async () => { const v = $("#qa").value; const a = IA.comprendre(/\d/.test(v) && !/(pay|rech|solde|depens)/.test(norm(v)) ? "payé " + v : v); if (!a) { $("#qr").textContent = "Pas compris — essaie « 12 € Lidl »"; return; } IA.entrainer(); const r = IA.agir(a); await sauver(); rendre(); $("#qr").textContent = r; };
 window.demander = async () => {
   const q = $("#q").value.trim(); if (!q) return; IA.entrainer();
@@ -389,7 +434,9 @@ function ecranPin() {
     <div class="small">${nouveau ? "6 chiffres minimum. Il protège et chiffre toutes tes données. Si tu l'oublies, elles sont perdues." : "Entre ton code"}</div>
     <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="off" onkeydown="if(event.key==='Enter')ouvrir()">
     ${nouveau ? '<input id="pin2" class="pin" type="password" inputmode="numeric" placeholder="confirmer">' : ""}
-    <button class="btn" onclick="ouvrir()">${nouveau ? "Créer" : "Déverrouiller"}</button><div id="err" class="small" style="color:var(--r)"></div></div>`;
+    <button class="btn" onclick="ouvrir()">${nouveau ? "Créer" : "Déverrouiller"}</button><div id="err" class="small" style="color:var(--r)"></div>
+    ${DEJA_INSTALLE ? "" : `<button id="inst" class="btn btn2" style="margin-top:14px" onclick="installer()">📲 Installer l'appli sur ce téléphone</button>`}
+    ${nouveau ? `<div class="small" style="margin-top:12px">Ton profil du PC arrive après : crée ton code, puis importe le fichier <b>transfert-telephone.json</b> reçu par mail.</div>` : ""}</div>`;
   setTimeout(() => $("#pin")?.focus(), 100);
 }
 window.ouvrir = async () => {
@@ -412,6 +459,10 @@ window.ouvrir = async () => {
     $("#err").textContent = "Code incorrect"; $("#pin").value = "";
   }
 };
+let INSTALL = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); INSTALL = e; const b = document.getElementById("inst"); if (b) b.style.display = "block"; });
+window.installer = async () => { if (INSTALL) { INSTALL.prompt(); INSTALL = null; } else alert(/iphone|ipad/i.test(navigator.userAgent) ? "Dans Safari : bouton Partager (carré avec flèche) → « Sur l'écran d'accueil »." : "Dans Chrome : menu ⋮ en haut à droite → « Ajouter à l'écran d'accueil » ou « Installer l'application ». Si tu as ouvert le lien depuis Gmail/Messenger, ouvre-le d'abord dans Chrome."); };
+const DEJA_INSTALLE = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 ecranPin();
 </script>
