@@ -371,7 +371,7 @@ window.lireMails = async (silence) => {
     const r = await (await fetch(`${D.gmail.url}?t=${encodeURIComponent(D.gmail.token)}&j=45`)).json();
     if (r.erreur) throw r.erreur;
     const vus = new Set(D.paiements.map(p => p.id)); D.mails = r.mails; let n = 0;
-    r.mails.forEach(m => { if (m.montant && !vus.has("mail|" + m.id) && !/(rappel|confirm.*virement)/i.test(m.sujet)) {
+    r.mails.forEach(m => { if (m.montant && !vus.has("mail|" + m.id) && !/dumez/i.test(m.de) && !/(rappel|confirm.*virement|rembours|offert|promo|surprise|bienvenue|budget malin|demande)/i.test(m.sujet)) {
       D.mails_a_valider ??= []; if (!D.mails_a_valider.some(x => x.id === m.id) && !(D.mails_ignores || []).includes(m.id)) { D.mails_a_valider.push(m); n++; } } });
     D.mails_lus = new Date().toISOString(); await sauver(); if (!silence) alert(`${r.mails.length} mail(s) lus, ${n} paiement(s) à vérifier`); if (ONGLET === "mails" || !silence) { ONGLET = "mails"; rendre(); }
   } catch (e) { if (!silence) alert("Lecture impossible : " + e); }
