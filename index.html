@@ -294,16 +294,19 @@ const ECRANS = {
   },
   profil() { formProfil(false); }
 };
-const CHAMPS = [["Identité", [["prenom", "Prénom"], ["nom", "Nom"], ["naissance", "Date de naissance", "date"], ["registre", "N° de registre national", "", 1], ["carte_id", "N° de carte d'identité", "", 1]]],
+const CHAMPS = [["Identité", [["prenom", "Prénom"], ["nom", "Nom"], ["naissance", "Date de naissance", "date"], ["registre", "N° de registre national", "", 1]]],
   ["Coordonnées", [["adresse", "Adresse"], ["cp", "Code postal"], ["ville", "Commune"], ["tel", "Téléphone", "tel"], ["email", "E-mail", "email"]]],
-  ["Banque", [["banque", "Banque"], ["iban", "IBAN compte courant", "", 1], ["iban_epargne", "IBAN épargne", "", 1]]],
-  ["Revenus", [["revenu_type", "Type (ex : RIS CPAS)"], ["revenu", "Montant mensuel €", "number"], ["jour_revenu", "Jour de versement", "number"], ["cpas_ref", "Assistante sociale / référence CPAS"]]],
-  ["Santé & administratif", [["mutuelle", "Mutuelle"], ["mutuelle_num", "N° d'affiliation", "", 1], ["medecin", "Médecin traitant"], ["fournisseur_gaz", "Fournisseur énergie / EAN"], ["autres", "Autres infos", "textarea"]]]];
+  ["Banque & revenus", [["banque", "Banque", ["Beobank", "BNP Paribas Fortis", "Belfius", "ING", "KBC / CBC", "Argenta", "Crelan", "AXA / Crelan", "Keytrade", "bpost banque", "Revolut", "N26", "Autre"]],
+    ["revenu_type", "Type de revenu", ["RIS (CPAS)", "Chômage", "Mutuelle (incapacité)", "Salaire", "Pension", "Allocation handicap", "Autre"]],
+    ["revenu", "Montant mensuel €", "number"], ["jour_revenu", "Jour de versement", "number"], ["cpas", "CPAS", ["CPAS de Tournai", "Autre CPAS", "Aucun"]]]],
+  ["Santé", [["mutuelle", "Mutuelle", ["Mutualité chrétienne (MC)", "Solidaris", "Partenamut", "Mutualité libérale", "Mutualité neutre", "Helan", "CAAMI", "HR Rail"]]]],
+  ["Fournisseurs", [["gestionnaire", "Réseau énergie", ["Ores", "Resa", "AIEG", "Fluvius", "Sibelga"]], ["energie", "Fournisseur énergie", ["Compteur à budget (Ores)", "Engie", "Luminus", "TotalEnergies", "Eneco", "Mega", "Octa+", "Autre"]],
+    ["operateur", "Opérateur télécom", ["BASE", "Proximus", "Orange", "Telenet", "VOO", "Scarlet", "Mobile Vikings", "Autre"]]]]];
 function formProfil(premier) {
   const p = {...D.profil, revenu: D.revenu || "", jour_revenu: D.jour_revenu || ""};
   $(premier ? "#app" : "#m").innerHTML = `${premier ? '<header><h1>Bienvenue 👋 Crée ton profil</h1></header><main>' : ""}
-    ${CHAMPS.map(([g, l]) => `<div class="card"><h2>${g}</h2>${l.map(([k, n, t, s]) => `<label>${n}${s ? " 🔒" : ""}</label>${t === "textarea" ? `<textarea id="p_${k}">${esc(p[k])}</textarea>` : `<input id="p_${k}" type="${t || "text"}" value="${esc(p[k])}" autocomplete="off">`}`).join("")}</div>`).join("")}
-    <div class="card small">🔒 Tout est chiffré sur cet appareil avec ton code. Rien n'est envoyé sur internet.</div>
+    ${CHAMPS.map(([g, l]) => `<div class="card"><h2>${g}</h2>${l.map(([k, n, t, s]) => `<label>${n}${s ? " 🔒" : ""}</label>${Array.isArray(t) ? `<select id="p_${k}"><option value="">— choisir —</option>${t.map(o => `<option ${o === p[k] ? "selected" : ""}>${o}</option>`).join("")}</select>` : `<input id="p_${k}" type="${t || "text"}" value="${esc(p[k])}" autocomplete="off">`}`).join("")}</div>`).join("")}
+    <div class="card small">🔒 Tout est chiffré sur cet appareil avec ton code. Les montants exacts (soldes, factures) viennent ensuite de tes comptes, via l'onglet Liens.</div>
     <button class="btn" onclick="enregProfil(${premier})">${premier ? "Continuer" : "Enregistrer"}</button>
     ${premier ? "" : `<div class="card" style="margin-top:12px"><h2>Données</h2>
       <button class="btn btn2" onclick="exporter()">📤 Exporter une sauvegarde chiffrée</button>
