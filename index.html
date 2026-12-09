@@ -115,7 +115,8 @@ async function synchro(silence = true) {
     CLES_SYNC.forEach(k => { if (!premiere && hsh(loc[k]) !== et.hash[k]) et.majk[k] = now; });
     if (distant) {
       const dm = distant.majk || {};
-      CLES_SYNC.forEach(k => { if (k in distant && (dm[k] || 0) > (et.majk[k] || 0)) {
+      const vide = v => v == null || v === "" || (typeof v === "object" && !Object.keys(v).length);
+      CLES_SYNC.forEach(k => { if (k in distant && !vide(distant[k]) && ((dm[k] || 0) > (et.majk[k] || 0) || vide(D[k]))) {
         if (k === "energie") { for (const s of ["gaz", "elec"]) if (distant.energie?.[s]) Object.assign(D.energie[s], distant.energie[s]); if (distant.energie?.tarifs) D.energie.tarifs = distant.energie.tarifs; }
         else D[k] = distant[k];
         et.majk[k] = dm[k]; } });
