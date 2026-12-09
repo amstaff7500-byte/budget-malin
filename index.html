@@ -98,7 +98,7 @@ async function sauver() {
   clearTimeout(minSync); minSync = setTimeout(() => synchro(), 4000);
 }
 /* ================= Synchronisation PC <-> téléphone (via mon script Google, chiffrée) ================= */
-const CLES_SYNC = ["solde_reel", "ean", "idents", "profil", "revenu", "jour_revenu", "ordres", "dettes", "limites", "energie", "epargne", "corrections", "telephones", "liens_perso"];
+const CLES_SYNC = ["solde_reel", "ean", "idents", "demande_lecture", "lecture_le", "profil", "revenu", "jour_revenu", "ordres", "dettes", "limites", "energie", "epargne", "corrections", "telephones", "liens_perso"];
 let CLE_SYNC = null, minSync = null, enSync = false;
 const hsh = v => { const s = JSON.stringify(v ?? null); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return String(h); };
 function versDoc() {
@@ -632,6 +632,11 @@ const ECRANS = {
       <div class="tuiles">${C.map(([k, ic, nom, url, info]) => `<div class="tuile" style="cursor:default"><div class="ti">${ic}</div><b>${esc(nom)}</b><div class="small" style="min-height:18px">${info}</div>
         <a class="btn" style="display:block;text-align:center;text-decoration:none;padding:9px;margin-top:8px" href="${url}" target="_blank" rel="noopener">Ouvrir</a>
         <button class="btn btn2" style="padding:8px;font-size:13px" onclick="copierId('${k}')">${id[k] ? "📋 Copier l'identifiant" : "＋ Mon identifiant"}</button></div>`).join("")}</div>
+      <div class="card"><h2>🔄 Lire mes comptes maintenant</h2>
+        <div class="small" style="line-height:1.5">Ton PC (allumé) ouvre Beobank, Ores et BASE. Tu reçois la notification Beobank sur ce téléphone : tu confirmes, et tout se met à jour ici en 1 à 3 minutes.</div>
+        <div class="small" style="margin:8px 0">${D.lecture_le ? `Dernière lecture : <b>${new Date(D.lecture_le).toLocaleString("fr-BE", {weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"})}</b>` : "Aucune lecture pour l'instant"}
+        ${D.demande_lecture && (!D.lecture_le || new Date(D.lecture_le) < new Date(D.demande_lecture)) ? `<br>⏳ Demande envoyée au PC à ${new Date(D.demande_lecture).toLocaleTimeString("fr-BE", {hour: "2-digit", minute: "2-digit"})}…` : ""}</div>
+        <button class="btn" onclick="D.demande_lecture=Date.now();fin().then(()=>synchro(false))">🔄 Lire mes comptes</button></div>
       <div class="card"><h2>🖥️ Lecture automatique</h2><div class="small" style="line-height:1.5">Si Budget Malin est installé sur ton PC avec son programme d'arrière-plan, il lit à chaque démarrage les soldes Ores, le statut BASE et ton solde bancaire (tu confirmes simplement la connexion sur ton téléphone). Tout arrive ici par la synchronisation.</div>
       <button class="btn btn2" style="margin-top:10px" onclick="soldeReel()">💶 Entrer mon solde bancaire à la main</button></div>`;
   },
@@ -812,7 +817,7 @@ window.validerMail = async (i, ok) => {
 /* ================= Verrou ================= */
 function ecranPin(mode) {
   document.body.className = "verrou t-" + (localStorage.bm_theme || "pro");
-  const existe = !!LS["data"], lien = (location.hash.match(/^#join=(.+)/) || [])[1], P = profils().filter(p => localStorage[`bm_${p}_data`]);
+  const existe = !!LS["data"], lien = (location.href.match(/(?:#|%23|\?|&)join(?:=|%3D)([A-Za-z0-9%+/=_-]+)/) || [])[1], P = profils().filter(p => localStorage[`bm_${p}_data`]);
   mode ??= lien ? "relier" : P.length > 1 ? "choisir" : existe ? "ouvrir" : P.length ? (localStorage.bm_actuel = P[0], "ouvrir") : "accueil";
   if ((mode === "creer" || mode === "relier") && existe) nouveauProfilId();
   const tete = `<img src="icon-512.png" alt=""><h2 style="margin:16px 0 2px;font-size:24px">Budget Malin</h2><div class="slogan">Ton budget prend racine.</div>`;
@@ -832,7 +837,7 @@ function ecranPin(mode) {
       <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="new-password"><input id="pin2" class="pin" type="password" inputmode="numeric" placeholder="confirmer" onkeydown="if(event.key==='Enter')ouvrir()">
       <button class="btn" onclick="ouvrir()">Créer</button><button class="btn btn2" style="margin-top:8px" onclick="ecranPin('accueil')">Retour</button>`,
     relier: `<div class="small">Sur ton autre appareil : <b>Profil › 📲 Ajouter un appareil</b>, puis ouvre ici le lien reçu${lien ? "" : " (ou colle-le ci-dessous)"}.</div>
-      ${lien ? `<div class="al" style="text-align:left">✅ Lien d'appareil reconnu</div>` : `<input id="lien" placeholder="https://…#join=…">`}
+      ${lien ? `<div class="al" style="text-align:left">✅ Lien d'appareil reconnu</div>` : `<textarea id="lien" rows="3" placeholder="Colle ici le lien (ou tout le message reçu)"></textarea>`}
       <input id="pin" class="pin" type="password" inputmode="numeric" placeholder="ton code" autocomplete="current-password" onkeydown="if(event.key==='Enter')relier()">
       <button class="btn" onclick="relier()">Retrouver mon profil</button>${existe ? "" : `<button class="btn btn2" style="margin-top:8px" onclick="history.replaceState(null,'',location.pathname);ecranPin('accueil')">Retour</button>`}`,
     ouvrir: `${P.length > 1 ? `<button class="btn btn2" style="width:auto;padding:6px 12px;font-size:13px;margin-bottom:8px" onclick="ecranPin('choisir')">⇄ Changer de profil</button><br>` : ""}<div class="small">Bonjour ${esc(LS["nom"] || "")} 👋 — entre ton code</div>
@@ -844,7 +849,8 @@ function ecranPin(mode) {
   setTimeout(() => $("#pin")?.focus(), 100);
 }
 window.relier = async () => {
-  const pin = $("#pin").value, brut = (location.hash.match(/#join=(.+)/) || ($("#lien")?.value || "").match(/#join=(.+)/) || [])[1];
+  const src = location.href + " " + ($("#lien")?.value || "");
+  const pin = $("#pin").value, brut = (src.match(/(?:#|%23|\?|&)join(?:=|%3D)([A-Za-z0-9%+/=_-]+)/) || [])[1];
   if (!brut) return $("#err").textContent = "Lien manquant";
   if (pin.length < 6) return $("#err").textContent = "Code trop court";
   $("#err").textContent = "Connexion…";
@@ -864,7 +870,7 @@ window.relier = async () => {
 window.ajouterAppareil = async () => {
   if (!D.gmail?.url) return alert("Relie d'abord ta boîte Gmail (onglet Mails) : c'est elle qui transporte la synchro.");
   const l = location.origin + location.pathname + "#join=" + encodeURIComponent(b64(enc.encode(JSON.stringify({u: D.gmail.url, t: D.gmail.token}))));
-  try { await navigator.share({title: "Budget Malin", text: "Mon lien d'appareil Budget Malin (ne pas partager)", url: l}); }
+  try { await navigator.share({title: "Budget Malin", text: "Mon lien d'appareil Budget Malin (ne pas partager) : " + l}); }
   catch { try { await navigator.clipboard.writeText(l); alert("Lien copié ✅\nOuvre-le sur ton autre appareil, puis entre ton code.\nNe le partage avec personne."); } catch { prompt("Copie ce lien :", l); } }
 };
 window.ouvrir = async () => {
@@ -898,7 +904,7 @@ window.installer = async () => { if (INSTALL) { INSTALL.prompt(); INSTALL = null
 const DEJA_INSTALLE = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
 setInterval(() => CLE && synchro(), 120000);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
-ecranPin(location.hash.startsWith("#join=") && !LS["data"] ? "relier" : undefined);
+ecranPin(/join(=|%3D)/.test(location.href) ? "relier" : undefined);
 </script>
 </body>
 </html>
