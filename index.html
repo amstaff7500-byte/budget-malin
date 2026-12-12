@@ -98,7 +98,7 @@ async function sauver() {
   clearTimeout(minSync); minSync = setTimeout(() => synchro(), 4000);
 }
 /* ================= Synchronisation PC <-> téléphone (via mon script Google, chiffrée) ================= */
-const CLES_SYNC = ["solde_reel", "ean", "idents", "demande_lecture", "lecture_le", "profil", "revenu", "jour_revenu", "ordres", "dettes", "limites", "energie", "epargne", "corrections", "telephones", "liens_perso"];
+const CLES_SYNC = ["solde_reel", "ean", "idents", "demande_lecture", "lecture_le", "profil", "revenu", "jour_revenu", "ordres", "dettes", "limites", "energie", "epargne", "corrections", "telephones", "liens_perso", "rdv"];
 let CLE_SYNC = null, minSync = null, enSync = false;
 const hsh = v => { const s = JSON.stringify(v ?? null); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return String(h); };
 function versDoc() {
@@ -188,7 +188,7 @@ let minuteur, cacheLe = 0; const verrouAuto = () => { clearTimeout(minuteur); mi
 document.addEventListener("visibilitychange", () => {   // verrou seulement après 5 min passées hors de l'appli
   if (document.hidden) cacheLe = Date.now();
   else if (CLE && cacheLe && Date.now() - cacheLe > 5 * 60000) { CLE = null; D = null; ecranPin(); }
-  else if (CLE) { verrouAuto(); lireMails(true); synchro(); }
+  else if (CLE) { verrouAuto(); lireMails(true); lireTx(); synchro(); }
 });
 
 /* ================= Profils sur cet appareil ================= */
@@ -475,7 +475,7 @@ function doGet(e) {
 }
 function sortie(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }`;
 let ONGLET = "accueil";
-const TABS = [["accueil", "🏠", "Accueil"], ["ia", "🤖", "Assistant"], ["depenses", "🧾", "Dépenses"], ["comptes", "🏦", "Mes comptes"], ["energie", "🔥", "Énergie"], ["dettes", "📉", "Dettes"], ["epargne", "🐷", "Épargne"], ["eco", "💡", "Économies"], ["tel", "📱", "Téléphone"], ["mails", "✉️", "Mails"], ["liens", "🔗", "Liens"], ["profil", "👤", "Profil"]];
+const TABS = [["accueil", "🏠", "Accueil"], ["ia", "🤖", "Assistant"], ["depenses", "🧾", "Dépenses"], ["comptes", "🏦", "Mes comptes"], ["energie", "🔥", "Énergie"], ["dettes", "📉", "Dettes"], ["rdv", "📅", "Rendez-vous"], ["epargne", "🐷", "Épargne"], ["eco", "💡", "Économies"], ["tel", "📱", "Téléphone"], ["mails", "✉️", "Mails"], ["liens", "🔗", "Liens"], ["profil", "👤", "Profil"]];
 function graphe(pts) {   // petite courbe SVG, rouge sous zéro
   if (pts.length < 2) return "";
   const W = 600, H = 170, P = 28, v = pts.map(p => p[1]), mn = Math.min(0, ...v), mx = Math.max(10, ...v);
@@ -528,6 +528,7 @@ const ECRANS = {
         <button onclick="rapideDe('gaz')"><b>🔥</b>Gaz</button><button onclick="rapideDe('elec')"><b>⚡</b>Élec</button>
         <button onclick="rapideDe('dep')"><b>🧾</b>Dépense</button><button onclick="ONGLET='mails';rendre();lireMails(true)"><b>✉️</b>Mails${nbMails ? `<i>${nbMails}</i>` : ""}</button>
         <button onclick="ONGLET='ia';rendre()"><b>🤖</b>Assistant</button></div>
+      ${rdvProches().map(x => `<div class="al r" onclick="ONGLET='rdv';rendre()"><b>📅 ${rdvQuand(x)} : ${esc(x.quoi)}</b>${x.lieu ? "<br>" + esc(x.lieu) : ""}${x.notes ? "<br>" + esc(x.notes) : ""}</div>`).join("")}
       ${graves.map(([a, b]) => `<div class="al r"><b>⚠️ ${esc(a)}</b><br>${esc(b)}</div>`).join("")}
       <div class="tuiles">
         <div class="tuile" onclick="soldeReel()"><div class="ti">💶</div><div class="small">Disponible</div><div class="tv ${pv.dispo < 0 ? "neg" : ""}">${eur(pv.dispo)}</div>
@@ -633,7 +634,16 @@ const ECRANS = {
       <div class="tuiles">${C.map(([k, ic, nom, url, info]) => `<div class="tuile" style="cursor:default"><div class="ti">${ic}</div><b>${esc(nom)}</b><div class="small" style="min-height:18px">${info}</div>
         <a class="btn" style="display:block;text-align:center;text-decoration:none;padding:9px;margin-top:8px" href="${url}" target="_blank" rel="noopener">Ouvrir</a>
         <button class="btn btn2" style="padding:8px;font-size:13px" onclick="copierId('${k}')">${id[k] ? "📋 Copier l'identifiant" : "＋ Mon identifiant"}</button></div>`).join("")}</div>
-      <div class="card"><h2>🔄 Lire mes comptes maintenant</h2>
+      <div class="card"><h2>💳 Paiements par carte, automatiquement (iPhone)</h2>
+        <div class="small" style="line-height:1.5">Chaque paiement Apple Pay arrive tout seul ici, sans PC. À faire une fois :<br>
+        1. Ouvre <b>Raccourcis</b> › <b>Automatisation</b> › <b>＋</b> › <b>Transaction</b>, choisis ta carte, coche <b>Exécuter immédiatement</b>.<br>
+        2. Ajoute l'action <b>Obtenir le contenu de l'URL</b> : adresse = le lien ci-dessous, méthode <b>POST</b>, corps <b>JSON</b> avec : <b>t</b> = ton code de lien, <b>a</b> = tx, <b>montant</b> = Montant, <b>marchand</b> = Commerçant.</div>
+        <button class="btn btn2" style="margin-top:8px" onclick="navigator.clipboard.writeText(D.gmail?.url||'').then(()=>alert('Lien copié'))">📋 Copier le lien</button>
+        <button class="btn btn2" onclick="navigator.clipboard.writeText(D.gmail?.token||'').then(()=>alert('Code de lien copié'))">📋 Copier le code de lien (t)</button></div>
+      <div class="card"><h2>📱 Depuis l'appli Beobank (sur ce téléphone)</h2>
+        <div class="small" style="line-height:1.5">1. Ouvre Beobank et fais une <b>capture d'écran</b> de ton compte.<br>2. Ouvre la capture, appuie longuement sur le texte › <b>Tout sélectionner</b> › <b>Copier</b>.<br>3. Reviens ici et touche le bouton : solde et opérations sont ajoutés.</div>
+        <div class="row" style="margin-top:8px"><a class="btn btn2" style="text-align:center;text-decoration:none" href="https://www.beobank.be/fr/identification/authentification.html" target="_blank">Ouvrir Beobank</a><button class="btn" onclick="collerReleve()">📋 Coller mon relevé</button></div></div>
+      <div class="card"><h2>🔄 Lire mes comptes via le PC</h2>
         <div class="small" style="line-height:1.5">Ton PC (allumé) ouvre Beobank, Ores et BASE. Tu reçois la notification Beobank sur ce téléphone : tu confirmes, et tout se met à jour ici en 1 à 3 minutes.</div>
         <div class="small" style="margin:8px 0">${D.lecture_le ? `Dernière lecture : <b>${new Date(D.lecture_le).toLocaleString("fr-BE", {weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"})}</b>` : "Aucune lecture pour l'instant"}
         ${D.demande_lecture && (!D.lecture_le || new Date(D.lecture_le) < new Date(D.demande_lecture)) ? `<br>⏳ Demande envoyée au PC à ${new Date(D.demande_lecture).toLocaleTimeString("fr-BE", {hour: "2-digit", minute: "2-digit"})}…` : ""}</div>
@@ -663,6 +673,16 @@ const ECRANS = {
       <div class="card" style="${v.length ? "" : "display:none"}"><h2>À vérifier (${v.length})</h2>${v.map((m, i) => `<div class="li"><div>${esc(m.de)}<div class="small">${m.date} • ${esc(m.sujet)}</div></div>
       <div style="text-align:right;white-space:nowrap"><b>${eur(m.montant)}</b><br><button class="btn" style="width:auto;padding:5px 9px" onclick="validerMail(${i},1)">✓</button> <button class="btn btn2" style="width:auto;padding:5px 9px" onclick="validerMail(${i},0)">✕</button></div></div>`).join("") || "Rien à vérifier."}</div>
       <div class="card"><h2>Tous les mails récents</h2>${(D.mails || []).slice(0, 40).map(m => `<div class="li"><div>${esc(m.sujet)}<div class="small">${m.date} • ${esc(m.de)}</div></div><span>${m.montant ? eur(m.montant) : ""}</span></div>`).join("") || "—"}</div>`;
+  },
+  rdv() {
+    const l = (D.rdv ||= []).filter(x => rdvDate(x) > Date.now() - 3 * 3600e3).sort((a, b) => rdvDate(a) - rdvDate(b));
+    $("#m").innerHTML = `<div class="card"><h2>📅 Ajouter un rendez-vous</h2>
+      <div class="row"><input id="rd" type="date" value="${iso(auj())}"><input id="rh" type="time" placeholder="Heure (vide = journée)"></div>
+      <input id="rq" placeholder="Quoi (ex : CPAS, Bulex…)"><input id="rl" placeholder="Où"><input id="rn" placeholder="À apporter / notes">
+      <button class="btn" onclick="ajoutRdv()">Ajouter</button>
+      <div class="small">Heure vide = toute la journée. Rappels : la veille, le jour même et 1 h avant (quand l'appli est ouverte), et sur le PC.</div></div>
+      <div class="card"><h2>À venir</h2>${l.map(x => `<div class="li"><span><b>${esc(x.quoi)}</b><div class="small">${rdvQuand(x)}${x.lieu ? " • " + esc(x.lieu) : ""}</div>${x.notes ? `<div class="small">${esc(x.notes)}</div>` : ""}</span>
+        <button class="btn btn2" style="width:auto;padding:6px 10px" onclick="supprRdv('${x.id}')">🗑</button></div>`).join("") || "Aucun rendez-vous à venir"}</div>`;
   },
   profil() { formProfil(false); }
 };
@@ -739,6 +759,40 @@ window.soldeReel = async () => {
   if (v === null || v === "" || isNaN(parseFloat(v.replace(",", ".")))) return;
   D.solde_reel = {montant: parseFloat(v.replace(",", ".")), date: iso(auj())}; await sauver(); rendre();
 };
+/* relevé collé depuis l'appli Beobank (capture d'écran → Texte en direct → Copier) */
+function lireReleve(txt) {
+  txt = txt.replace(/\u00a0/g, " ");
+  const mt = s => parseFloat(s.replace(/\s/g, "").replace(/\.(?=\d{3})/g, "").replace(",", "."));
+  const RE_MT = /([+-−]?\s?\d{1,3}(?:[.\s]\d{3})*,\d{2})\s*(?:€|EUR)?/;
+  const lignes = txt.split(/\n+/).map(l => l.trim()).filter(Boolean);
+  // solde : 1er montant près de « solde », « disponible », d'un IBAN ou du nom du compte
+  let solde = null;
+  for (let i = 0; i < lignes.length && solde == null; i++)
+    if (/solde|disponible|BE\d{2}\s?\d{4}|compte go|compte à vue/i.test(lignes[i]))
+      for (const l of lignes.slice(i, i + 3)) { const m = l.match(RE_MT); if (m) { solde = mt(m[1].replace("−", "-")); break; } }
+  // opérations : une date, un libellé, un montant signé
+  const ops = []; let date = null, lib = [];
+  const annee = new Date().getFullYear();
+  for (const l of lignes) {
+    const d = l.match(/^(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2,4}))?$/) || l.match(/^(aujourd'hui|hier)$/i);
+    if (d) { date = d[0].length > 6 || /\d/.test(d[0]) ? `${d[3] ? (d[3].length === 2 ? "20" + d[3] : d[3]) : annee}-${String(d[2]).padStart(2, "0")}-${String(d[1]).padStart(2, "0")}` : iso(new Date(+auj() - (/hier/i.test(d[0]) ? 864e5 : 0))); lib = []; continue; }
+    const m = l.match(/^([+-−]\s?\d{1,3}(?:[.\s]\d{3})*,\d{2})\s*(?:€|EUR)?$/);
+    if (m && date && lib.length) { ops.push({date, sujet: lib.join(" ").slice(0, 60), v: mt(m[1].replace("−", "-"))}); lib = []; continue; }
+    if (date && !RE_MT.test(l) && l.length < 60) lib.push(l);
+  }
+  return {solde, ops};
+}
+window.collerReleve = async () => {
+  let txt = ""; try { txt = await navigator.clipboard.readText(); } catch {}
+  if (!txt) txt = prompt("Colle ici le texte copié depuis ta capture Beobank :") || "";
+  const {solde, ops} = lireReleve(txt);
+  if (solde == null && !ops.length) return alert("Je n'ai trouvé ni solde ni opération dans ce texte.");
+  if (!confirm(`Trouvé :\n${solde != null ? "• Solde : " + eur(solde) + "\n" : ""}${ops.map(o => `• ${o.date.slice(8)}/${o.date.slice(5, 7)} ${o.sujet} : ${o.v > 0 ? "+" : ""}${eur(o.v)}`).join("\n")}\n\nAjouter ?`)) return;
+  if (solde != null) D.solde_reel = {montant: solde, date: iso(auj())};
+  const connus = new Set([...D.paiements.map(p => p.id), ...(D.supprimes || [])]); IA.entrainer();
+  for (const o of ops) { const id = `csv|beo|${o.date}|${o.v}|${o.sujet.slice(0, 25)}`; if (!connus.has(id)) D.paiements.push({id, date: o.date, sujet: o.sujet, montant: -o.v, cat: o.v < 0 ? IA.categorie(o.sujet) : "Rentrées"}); }
+  dedoublonner(); appliquerDettes(); await fin();
+};
 window.copierId = async k => {
   D.idents ??= {};
   if (!D.idents[k]) { const v = prompt("Ton identifiant pour ce compte (n° client, e-mail…). Jamais de mot de passe :"); if (!v) return; D.idents[k] = v.trim(); await sauver(); rendre(); return; }
@@ -808,6 +862,20 @@ window.lireMails = async (silence) => {
     if (!silence) alert(`${r.mails.length} mail(s) lus : ${n} paiement(s) et ${nr} recharge(s) ajoutés${dbl ? `, ${dbl} doublon(s) évité(s)` : ""}`);
     if (CLE && !document.querySelector("input:focus")) rendre();
   } catch (e) { if (!silence) alert("Lecture impossible : " + e); }
+};
+/* paiements Apple Pay (raccourci iPhone → script Google) */
+window.lireTx = async () => {
+  if (!D.gmail?.url) return;
+  try {
+    const r = await (await fetch(`${D.gmail.url}?t=${encodeURIComponent(D.gmail.token)}&a=tx`)).json();
+    const vus = new Set([...D.paiements.map(p => p.id), ...(D.supprimes || [])]); let n = 0; IA.entrainer();
+    for (const x of r.tx || []) {
+      const v = parseFloat(String(x.montant).replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3})/g, "").replace(",", "."));
+      const id = "pay|" + x.id; if (vus.has(id) || !v) continue;
+      D.paiements.push({id, date: x.date, sujet: x.marchand || "Paiement carte", montant: Math.abs(v), cat: IA.categorie(x.marchand || ""), src: "applepay"}); n++;
+    }
+    if (n) { dedoublonner(); await sauver(); if (CLE && !document.querySelector("input:focus")) rendre(); }
+  } catch {}
 };
 window.validerMail = async (i, ok) => {
   const m = D.mails_a_valider.splice(i, 1)[0];
@@ -890,7 +958,7 @@ window.ouvrir = async () => {
     D.paiements.forEach(p => { if (p.cat === "Abonnements" && /paypal|ebay/i.test(p.sujet)) p.cat = "Achats en ligne"; });
     if (!D.fix_beo_0812) { const mv = D.paiements.filter(p => p.id.startsWith("csv|beo|") && /EUR|Analyse/.test(p.sujet)).map(p => p.id); D.paiements = D.paiements.filter(p => !mv.includes(p.id)); D.supprimes = [...new Set([...(D.supprimes || []), ...mv])]; D.fix_beo_0812 = true; }
     if (dedoublonner() + appliquerDettes()) LS["data"] = JSON.stringify(await chiffrer(D, CLE));
-    await preparerSync(pin); synchro();
+    await preparerSync(pin); synchro(); lireTx();
     D.profil.prenom ? rendre() : formProfil(true);
     if (D.gmail?.url && (!D.mails_lus || Date.now() - new Date(D.mails_lus) > 3600e3)) lireMails(true);
   } catch {
@@ -903,6 +971,40 @@ let INSTALL = null;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); INSTALL = e; const b = document.getElementById("inst"); if (b) b.style.display = "block"; });
 window.installer = async () => { if (INSTALL) { INSTALL.prompt(); INSTALL = null; } else alert(/iphone|ipad/i.test(navigator.userAgent) ? "Dans Safari : bouton Partager (carré avec flèche) → « Sur l'écran d'accueil »." : "Dans Chrome : menu ⋮ en haut à droite → « Ajouter à l'écran d'accueil » ou « Installer l'application ». Si tu as ouvert le lien depuis Gmail/Messenger, ouvre-le d'abord dans Chrome."); };
 const DEJA_INSTALLE = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+/* ================= Rendez-vous ================= */
+const rdvDate = x => new Date(`${x.date}T${x.heure || "23:59"}`).getTime();
+function rdvQuand(x) {
+  const d = new Date(`${x.date}T12:00`), j = Math.round((d - auj()) / 864e5);
+  const jour = j === 0 ? "Aujourd'hui" : j === 1 ? "Demain" : d.toLocaleDateString("fr-BE", {weekday: "long", day: "numeric", month: "long"});
+  return jour + (x.heure ? " à " + x.heure : " (toute la journée)");
+}
+const rdvProches = () => (D.rdv || []).filter(x => { const t = rdvDate(x); return t > Date.now() && new Date(`${x.date}T12:00`) - auj() <= 864e5; }).sort((a, b) => rdvDate(a) - rdvDate(b));
+window.ajoutRdv = async () => {
+  const quoi = $("#rq").value.trim(), date = $("#rd").value;
+  if (!quoi || !date) return alert("Indique la date et le rendez-vous.");
+  (D.rdv ||= []).push({id: "rdv" + Date.now(), date, heure: $("#rh").value || "", quoi, lieu: $("#rl").value.trim(), notes: $("#rn").value.trim(), faits: []});
+  await sauver(); rendre(); if (window.Notification && Notification.permission === "default") Notification.requestPermission();
+};
+window.supprRdv = async id => { if (!confirm("Supprimer ce rendez-vous ?")) return; D.rdv = D.rdv.filter(x => x.id !== id); await sauver(); rendre(); };
+async function rappelsRdv() {   // même logique que le PC : veille 18h, matin 8h, 1h avant
+  if (!D?.rdv) return; const now = new Date(); let modif = false;
+  for (const x of D.rdv) {
+    const q = rdvDate(x); if (q < now - 5 * 60e3) continue;
+    const veille = new Date(`${x.date}T18:00`); veille.setDate(veille.getDate() - 1);
+    const matin = new Date(`${x.date}T08:00`);
+    for (const [cle, m, txt] of [["veille", veille, "Demain"], ["matin", matin, "Aujourd'hui"], ["1h", new Date(q - 3600e3), "Dans moins d'1 heure"]]) {
+      const f = x.faits ||= [];
+      if (f.includes(cle) || now < m || (cle === "1h" && !x.heure) || (cle === "matin" && x.heure && +matin >= q - 3600e3)) continue;
+      f.push(cle); modif = true;
+      if (cle === "veille" && iso(now) === x.date) continue;
+      const msg = `${txt}${x.heure ? " à " + x.heure : " (toute la journée)"} : ${x.quoi}${x.lieu ? "\nOù : " + x.lieu : ""}${x.notes ? "\n" + x.notes : ""}`;
+      if (window.Notification && Notification.permission === "granted") new Notification("📅 Rappel rendez-vous", {body: msg, icon: "icon-192.png"}); else alert("📅 " + msg);
+      break;
+    }
+  }
+  if (modif) await sauver();
+}
+setInterval(() => CLE && rappelsRdv(), 60000);
 setInterval(() => CLE && synchro(), 120000);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 ecranPin(/join(=|%3D)/.test(location.href) ? "relier" : undefined);
