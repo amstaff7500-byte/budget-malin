@@ -98,7 +98,7 @@ async function sauver() {
   clearTimeout(minSync); minSync = setTimeout(() => synchro(), 4000);
 }
 /* ================= Synchronisation PC <-> téléphone (via mon script Google, chiffrée) ================= */
-const CLES_SYNC = ["solde_reel", "ean", "idents", "demande_lecture", "lecture_le", "profil", "revenu", "jour_revenu", "ordres", "dettes", "limites", "energie", "epargne", "corrections", "telephones", "liens_perso", "rdv"];
+const CLES_SYNC = ["solde_reel", "ean", "idents", "demande_lecture", "lecture_le", "profil", "revenu", "jour_revenu", "ordres", "dettes", "limites", "energie", "epargne", "corrections", "telephones", "liens_perso", "rdv", "attentes"];
 let CLE_SYNC = null, minSync = null, enSync = false;
 const hsh = v => { const s = JSON.stringify(v ?? null); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return String(h); };
 function versDoc() {
@@ -347,6 +347,7 @@ const IA = {
   },
   finDettes() {
     return D.dettes.map(x => {
+      if (x.conteste) return [x, "⚠ CONTESTÉ – ne pas payer"];
       const net = (+x.mensuel || 0) - (+x.interet_jour || 0) * 30.4;
       if (!+x.mensuel) return [x, "pas de plan"]; if (net <= 0) return [x, "les intérêts dépassent le paiement !"];
       const m = Math.ceil(x.montant / net); if (m > 240) return [x, `presque que des intérêts (${eur(net)}/mois sur le capital)`];
@@ -402,7 +403,7 @@ const IA = {
     if (/moyenne|habitude|par semaine|par mois/.test(q)) { const o = this.depenses(new Date(+auj() - 30 * 864e5)), t = o.reduce((s, p) => s + p.montant, 0); return `Sur 30 jours : ${eur(t)} dépensés (${eur(t / 30)}/jour, ${eur(t / 30 * 7)}/semaine), tout compris.`; }
     if (/peux.*depenser|reste|dispo|par jour|tenir/.test(q)) return `Jusqu'au ${pv.fin.toLocaleDateString("fr-BE")} (${pv.nj} j) : ${eur(pv.dispo)} après prélèvements (${eur(pv.fixe)}).\nSoit ${eur(pv.parJour)} par jour. À ton rythme (${eur(pv.rythme)}/j), tu finirais à ${Math.round(pv.finPrevue)} €.`;
     if (/prelev|ordre|a venir|prochain/.test(q)) return pv.avenir.length ? "Prélèvements à venir :\n" + pv.avenir.map(([d, o]) => `• ${d.toLocaleDateString("fr-BE")} : ${o.nom} — ${eur(+o.montant)}`).join("\n") : "Aucun prélèvement avant le prochain revenu.";
-    if (/dette|huissier|rembours/.test(q)) return `Total : ${eur(D.dettes.reduce((s, x) => s + +x.montant, 0))}\n` + this.finDettes().map(([x, t]) => `• ${x.creancier} : ${eur(+x.montant)} → ${t}`).join("\n");
+    if (/dette|huissier|rembours/.test(q)) return `Total : ${eur(totDettes())}\n` + this.finDettes().map(([x, t]) => `• ${x.creancier} : ${eur(+x.montant)} → ${t}`).join("\n");
     if (/alerte|probleme|risque|attention/.test(q)) return this.alertes().map(([a, b]) => `• ${a} : ${b}`).join("\n") || "Rien d'anormal 👍";
     if (/conseil|economi|reduire|astuce|bon plan/.test(q)) { const e = this.economies(); return `Économies possibles : ≈ ${Math.round(e.reduce((s, x) => s + x[2], 0))} €/mois\n` + e.map(([t, d, g]) => `• ${t} — ${d}${g ? ` (≈ ${Math.round(g)} €/mois)` : ""}`).join("\n"); }
     if (false) {
@@ -512,7 +513,7 @@ const ECRANS = {
     const pct = Math.max(0, Math.min(1, pv.parJour > 0 ? 1 - depJour / pv.parJour : 0)), C = 2 * Math.PI * 52;
     const prochain = pv.avenir[0], g = {...D.energie.gaz, solde: soldeE("gaz")}, e = {...D.energie.elec, solde: soldeE("elec")};
     const jg = Math.max(0, Math.floor(g.solde / Math.max(g.par_jour, .01))), je = Math.max(0, Math.floor(e.solde / Math.max(e.par_jour, .01)));
-    const dettes = D.dettes.reduce((s, x) => s + +x.montant, 0), nbMails = (D.mails_a_valider || []).length;
+    const dettes = totDettes(), nbMails = (D.mails_a_valider || []).length;
     const graves = al.filter(x => x[2]), autres = al.filter(x => !x[2]);
     const tuile = (ico, titre, val, sous, onglet, rouge) => `<div class="tuile" onclick="${onglet === "estim" ? "ONGLET='ia';rendre();$('#q').value='Factures du mois prochain';demander()" : `ONGLET='${onglet}';rendre()`}"><div class="ti">${ico}</div><div class="small">${titre}</div><div class="tv ${rouge ? "neg" : ""}">${val}</div><div class="small">${sous}</div></div>`;
     $("#m").innerHTML = `
@@ -529,6 +530,7 @@ const ECRANS = {
         <button onclick="rapideDe('dep')"><b>🧾</b>Dépense</button><button onclick="ONGLET='mails';rendre();lireMails(true)"><b>✉️</b>Mails${nbMails ? `<i>${nbMails}</i>` : ""}</button>
         <button onclick="ONGLET='ia';rendre()"><b>🤖</b>Assistant</button></div>
       ${rdvProches().map(x => `<div class="al r" onclick="ONGLET='rdv';rendre()"><b>📅 ${rdvQuand(x)} : ${esc(x.quoi)}</b>${x.lieu ? "<br>" + esc(x.lieu) : ""}${x.notes ? "<br>" + esc(x.notes) : ""}</div>`).join("")}
+      ${(D.attentes || []).filter(a => !a.fait && (auj() - new Date(a.depuis + "T12:00")) / 864e5 >= 10).map(a => `<div class="al" onclick="ONGLET='rdv';rendre()"><b>⏳ Pas de réponse de ${esc(a.qui)}</b><br>${esc(a.quoi)} – à relancer</div>`).join("")}
       ${graves.map(([a, b]) => `<div class="al r"><b>⚠️ ${esc(a)}</b><br>${esc(b)}</div>`).join("")}
       <div class="tuiles">
         <div class="tuile" onclick="soldeReel()"><div class="ti">💶</div><div class="small">Disponible</div><div class="tv ${pv.dispo < 0 ? "neg" : ""}">${eur(pv.dispo)}</div>
@@ -581,7 +583,8 @@ const ECRANS = {
         <button class="btn btn2" onclick="D.energie.tarifs={...(D.energie.tarifs||{}),elec:+$('#te').value||0,gaz:+$('#tg').value||0,social_actif:$('#ts').checked};fin()">Enregistrer</button></div>`;
   },
   dettes() {
-    $("#m").innerHTML = `<div class="card"><h2>Total : ${eur(D.dettes.reduce((s, x) => s + +x.montant, 0))}</h2>${IA.finDettes().map(([x, t], i) => `<div class="li"><div>${esc(x.creancier)}<div class="small">${esc(x.huissier)} • ${esc(x.ref)} • ${t}</div>${(x.payes || []).length ? `<div class="small" style="color:var(--v)">✓ ${x.payes.length} paiement(s) déduit(s) automatiquement</div>` : ""}</div>
+    const cont = D.dettes.filter(x => x.conteste).reduce((s, x) => s + +x.montant, 0);
+    $("#m").innerHTML = `<div class="card"><h2>Total : ${eur(totDettes())}</h2>${cont ? `<div class="small">+ ${eur(cont)} contestés, non comptés</div>` : ""}${IA.finDettes().map(([x, t], i) => `<div class="li"><div>${esc(x.creancier)}${x.conteste ? `<div class="small neg"><b>${esc(x.conteste)}</b></div>` : ""}<div class="small">${esc(x.huissier)} • ${esc(x.ref)} • ${t}</div>${(x.payes || []).length ? `<div class="small" style="color:var(--v)">✓ ${x.payes.length} paiement(s) déduit(s) automatiquement</div>` : ""}</div>
       <div style="text-align:right">${eur(+x.montant)}<br><input style="width:90px;padding:4px;font-size:13px" type="number" step="0.01" value="${x.montant}" onchange="D.dettes[${i}].montant=+this.value;fin()"></div></div>`).join("")}</div>
       <div class="card"><h2>Ajouter une dette</h2><input id="xc" placeholder="Créancier"><div class="row"><input id="xh" placeholder="Huissier"><input id="xr" placeholder="Dossier"></div>
       <div class="row"><input id="xm" type="number" placeholder="Montant €"><input id="xe" type="number" placeholder="€ / mois"></div>
@@ -682,7 +685,11 @@ const ECRANS = {
       <button class="btn" onclick="ajoutRdv()">Ajouter</button>
       <div class="small">Heure vide = toute la journée. Rappels : la veille, le jour même et 1 h avant (quand l'appli est ouverte), et sur le PC.</div></div>
       <div class="card"><h2>À venir</h2>${l.map(x => `<div class="li"><span><b>${esc(x.quoi)}</b><div class="small">${rdvQuand(x)}${x.lieu ? " • " + esc(x.lieu) : ""}</div>${x.notes ? `<div class="small">${esc(x.notes)}</div>` : ""}</span>
-        <button class="btn btn2" style="width:auto;padding:6px 10px" onclick="supprRdv('${x.id}')">🗑</button></div>`).join("") || "Aucun rendez-vous à venir"}</div>`;
+        <button class="btn btn2" style="width:auto;padding:6px 10px" onclick="supprRdv('${x.id}')">🗑</button></div>`).join("") || "Aucun rendez-vous à venir"}</div>
+      <div class="card"><h2>⏳ Réponses attendues</h2>${(D.attentes || []).filter(a => !a.fait).map(a => { const j = Math.round((auj() - new Date(a.depuis + "T12:00")) / 864e5);
+        return `<div class="li"><span><b>${esc(a.qui)}</b><div class="small">${esc(a.quoi)}</div><div class="small ${j >= 10 ? "neg" : ""}">depuis ${j} jour(s)${j >= 10 ? " – à relancer" : ""}</div></span>
+        <button class="btn btn2" style="width:auto;padding:6px 10px" onclick="attRecue('${a.id}')">✓ Reçue</button></div>`; }).join("") || "Rien en attente"}
+      <div class="row"><input id="aq" placeholder="Qui"><input id="ao" placeholder="Quoi"></div><button class="btn btn2" onclick="ajoutAtt()">+ Ajouter une attente</button></div>`;
   },
   profil() { formProfil(false); }
 };
@@ -971,6 +978,7 @@ let INSTALL = null;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); INSTALL = e; const b = document.getElementById("inst"); if (b) b.style.display = "block"; });
 window.installer = async () => { if (INSTALL) { INSTALL.prompt(); INSTALL = null; } else alert(/iphone|ipad/i.test(navigator.userAgent) ? "Dans Safari : bouton Partager (carré avec flèche) → « Sur l'écran d'accueil »." : "Dans Chrome : menu ⋮ en haut à droite → « Ajouter à l'écran d'accueil » ou « Installer l'application ». Si tu as ouvert le lien depuis Gmail/Messenger, ouvre-le d'abord dans Chrome."); };
 const DEJA_INSTALLE = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+const totDettes = () => D.dettes.filter(x => !x.conteste).reduce((s, x) => s + +x.montant, 0);
 /* ================= Rendez-vous ================= */
 const rdvDate = x => new Date(`${x.date}T${x.heure || "23:59"}`).getTime();
 function rdvQuand(x) {
@@ -985,6 +993,8 @@ window.ajoutRdv = async () => {
   (D.rdv ||= []).push({id: "rdv" + Date.now(), date, heure: $("#rh").value || "", quoi, lieu: $("#rl").value.trim(), notes: $("#rn").value.trim(), faits: []});
   await sauver(); rendre(); if (window.Notification && Notification.permission === "default") Notification.requestPermission();
 };
+window.attRecue = async id => { (D.attentes || []).forEach(a => { if (a.id === id) a.fait = true; }); await sauver(); rendre(); };
+window.ajoutAtt = async () => { const qui = $("#aq").value.trim(); if (!qui) return; (D.attentes ||= []).push({id: "att" + Date.now(), qui, quoi: $("#ao").value.trim(), depuis: iso(auj()), fait: false}); await sauver(); rendre(); };
 window.supprRdv = async id => { if (!confirm("Supprimer ce rendez-vous ?")) return; D.rdv = D.rdv.filter(x => x.id !== id); await sauver(); rendre(); };
 async function rappelsRdv() {   // même logique que le PC : veille 18h, matin 8h, 1h avant
   if (!D?.rdv) return; const now = new Date(); let modif = false;
