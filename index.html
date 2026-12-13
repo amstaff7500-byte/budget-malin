@@ -265,17 +265,22 @@ const IA = {
     const sorties = this.depenses(deb).reduce((s, p) => s + p.montant, 0);
     const avenir = []; for (let d = new Date(+t + 864e5); d < fin; d = new Date(+d + 864e5))
       D.ordres.forEach(o => { if (+o.jour === d.getDate() && (!o.debut || iso(d) >= o.debut)) avenir.push([new Date(d), o]); });
-    for (let d = new Date(deb); d <= t; d = new Date(+d + 864e5)) D.ordres.forEach(o => {
-      if (+o.jour === d.getDate() && (!o.debut || iso(d) >= o.debut) && !statutOrdre(o, deb)) avenir.push([new Date(d), {...o, nom: o.nom + " (pas encore vu sur le compte)"}]);
+    // ordre déjà dû mais pas vu sur le compte : on le compte seulement s'il date de moins de 5 jours (retard bancaire),
+    // s'il n'a pas été payé en avance (jusqu'à 7 jours avant) et si le solde lu sur le compte est plus ancien que lui
+    const srD = D.solde_reel ? new Date(D.solde_reel.date + "T12:00") : null;
+    for (let d = new Date(Math.max(+deb, +t - 5 * 864e5)); d <= t; d = new Date(+d + 864e5)) D.ordres.forEach(o => {
+      if (+o.jour === d.getDate() && (!o.debut || iso(d) >= o.debut) && !(srD && srD >= d) && !statutOrdre(o, new Date(+d - 7 * 864e5)))
+        avenir.push([new Date(d), {...o, nom: o.nom + " (pas encore vu sur le compte)"}]);
     });
     avenir.sort((a, b) => a[0] - b[0]);
     const fixe = avenir.reduce((s, [, o]) => s + +o.montant, 0), nj = Math.max(jours(t, fin), 1);
-    let dispo = rent - sorties - fixe;
+    let compte = rent - sorties;
     const sr = D.solde_reel; // solde lu sur le compte : bien plus fiable que le calcul
-    if (sr && new Date(sr.date + "T12:00") >= deb) dispo = +sr.montant - this.depenses(new Date(+new Date(sr.date + "T12:00") + 864e5)).reduce((s, p) => s + p.montant, 0) - fixe;
+    if (sr && new Date(sr.date + "T12:00") >= deb) compte = +sr.montant - this.depenses(new Date(+new Date(sr.date + "T12:00") + 864e5)).reduce((s, p) => s + p.montant, 0);
+    const dispo = compte - fixe;
     const var30 = this.depenses(new Date(+t - 30 * 864e5)).filter(p => !["Loyer", "Ordres / virements", "Énergie", "Extra (hors budget)"].includes(p.cat));
     const rythme = var30.reduce((s, p) => s + p.montant, 0) / 30;
-    return {deb, fin, nj, dispo, parJour: dispo / nj, rythme, finPrevue: dispo - rythme * nj, avenir, fixe};
+    return {deb, fin, nj, compte, dispo, parJour: dispo / nj, rythme, finPrevue: dispo - rythme * nj, avenir, fixe};
   },
   estimation() {
     const [deb, fin] = this.periode(), d0 = fin, d1 = new Date(fin.getFullYear(), fin.getMonth() + 1, fin.getDate(), 12);
@@ -517,12 +522,14 @@ const ECRANS = {
     const graves = al.filter(x => x[2]), autres = al.filter(x => !x[2]);
     const tuile = (ico, titre, val, sous, onglet, rouge) => `<div class="tuile" onclick="${onglet === "estim" ? "ONGLET='ia';rendre();$('#q').value='Factures du mois prochain';demander()" : `ONGLET='${onglet}';rendre()`}"><div class="ti">${ico}</div><div class="small">${titre}</div><div class="tv ${rouge ? "neg" : ""}">${val}</div><div class="small">${sous}</div></div>`;
     $("#m").innerHTML = `
-      <div class="hero ${pv.finPrevue < 0 ? "rouge" : ""}">
+      <div class="hero ${pv.dispo < 0 ? "rouge" : ""}">
         <div class="hs">${salut} ${esc(D.profil.prenom || "")} 👋</div>
         <div class="hrow"><svg width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="52" stroke="#ffffff33" stroke-width="12" fill="none"/>
           <circle cx="64" cy="64" r="52" stroke="#fff" stroke-width="12" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}" transform="rotate(-90 64 64)"/>
           <text x="64" y="60" text-anchor="middle" fill="#fff" font-size="22" font-weight="700">${Math.max(0, pv.parJour - depJour).toFixed(0)} €</text><text x="64" y="80" text-anchor="middle" fill="#ffffffcc" font-size="9.5">reste aujourd'hui</text></svg>
-          <div><div class="hb">${eur(pv.parJour)}</div><div class="hl">par jour jusqu'au ${pv.fin.toLocaleDateString("fr-BE", {day: "numeric", month: "long"})}</div>
+          <div><div class="hl">Sur ton compte</div><div class="hb">${eur(pv.compte)}</div>
+          <div class="hl">${pv.fixe ? `Après prélèvements à venir (${eur(pv.fixe)}) : <b>${eur(pv.dispo)}</b>` : "Aucun prélèvement avant ton revenu"}</div>
+          <div class="hl">Soit <b>${eur(Math.max(0, pv.parJour))}</b> par jour jusqu'au ${pv.fin.toLocaleDateString("fr-BE", {day: "numeric", month: "long"})}</div>
           <div class="hl" style="margin-top:8px">Dépensé aujourd'hui : <b>${eur(depJour)}</b></div><div class="hl">${pv.nj} jours restants</div></div></div>
       </div>
       <div class="actions">
@@ -533,7 +540,7 @@ const ECRANS = {
       ${(D.attentes || []).filter(a => !a.fait && (auj() - new Date(a.depuis + "T12:00")) / 864e5 >= 10).map(a => `<div class="al" onclick="ONGLET='rdv';rendre()"><b>⏳ Pas de réponse de ${esc(a.qui)}</b><br>${esc(a.quoi)} – à relancer</div>`).join("")}
       ${graves.map(([a, b]) => `<div class="al r"><b>⚠️ ${esc(a)}</b><br>${esc(b)}</div>`).join("")}
       <div class="tuiles">
-        <div class="tuile" onclick="soldeReel()"><div class="ti">💶</div><div class="small">Disponible</div><div class="tv ${pv.dispo < 0 ? "neg" : ""}">${eur(pv.dispo)}</div>
+        <div class="tuile" onclick="soldeReel()"><div class="ti">💶</div><div class="small">Après prélèvements</div><div class="tv ${pv.dispo < 0 ? "neg" : ""}">${eur(pv.dispo)}</div>
           <div class="small">${D.solde_reel ? `compte ${eur(+D.solde_reel.montant)} le ${D.solde_reel.date.slice(8)}/${D.solde_reel.date.slice(5, 7)}` : "👉 touche pour entrer ton solde"}</div></div>
         ${tuile("📅", "Prochain prélèvement", prochain ? eur(+prochain[1].montant) : "—", prochain ? `${esc(prochain[1].nom).slice(0, 22)} • ${prochain[0].toLocaleDateString("fr-BE", {day: "numeric", month: "short"})}` : "rien avant le revenu", "depenses")}
         ${D.energie.budget !== false ? tuile("🔥", "Gaz", eur(g.solde), `≈ ${jg} jour(s)`, "energie", jg < 3) + tuile("⚡", "Électricité", eur(e.solde), `≈ ${je} jour(s)`, "energie", je < 3) : ""}
@@ -565,7 +572,7 @@ const ECRANS = {
       <div class="card"><h2>Opérations</h2><div class="small">Touche une catégorie pour la corriger : l'IA retient le magasin.</div>
       ${l.map(p => `<div class="li"><div>${esc(p.sujet)}<div class="small">${p.date} • <select style="width:auto;padding:2px;margin:0;font-size:12px" onchange="corriger('${p.id}',this.value)">${cats.map(c => `<option ${c === p.cat ? "selected" : ""}>${c}</option>`).join("")}</select></div></div>
       <div style="text-align:right">${p.montant < 0 ? "+" + eur(-p.montant) : eur(p.montant)}<br><button style="border:0;background:none;color:var(--r)" onclick="suppr('${p.id}')">✕</button></div></div>`).join("")}</div>
-      <div class="card"><h2>Ordres permanents</h2>${D.ordres.map((o, i) => { const pd = statutOrdre(o, IA.periode()[0]); return `<div class="li"><span>${esc(o.nom)} <span class="small">le ${o.jour}</span><div class="small" style="color:${pd ? "var(--v)" : "var(--o)"}">${pd ? `✓ payé le ${pd.slice(8)}/${pd.slice(5, 7)}` : "⏳ pas encore passé ce mois"}</div></span><span>${eur(+o.montant)} <button style="border:0;background:none;color:var(--r)" onclick="D.ordres.splice(${i},1);fin()">✕</button></span></div>`; }).join("")}
+      <div class="card"><h2>Ordres permanents</h2>${D.ordres.map((o, i) => { const pd = statutOrdre(o, new Date(+IA.periode()[0] - 7 * 864e5)); return `<div class="li"><span>${esc(o.nom)} <span class="small">le ${o.jour}</span><div class="small" style="color:${pd ? "var(--v)" : "var(--o)"}">${pd ? `✓ payé le ${pd.slice(8)}/${pd.slice(5, 7)}` : "⏳ pas encore passé ce mois"}</div></span><span>${eur(+o.montant)} <button style="border:0;background:none;color:var(--r)" onclick="D.ordres.splice(${i},1);fin()">✕</button></span></div>`; }).join("")}
       <div class="row"><input id="on" placeholder="Nom"><input id="om" type="number" placeholder="€"><input id="oj" type="number" placeholder="Jour" min="1" max="31"></div>
       <button class="btn btn2" onclick="D.ordres.push({nom:$('#on').value,montant:+$('#om').value,jour:+$('#oj').value});fin()">Ajouter l'ordre</button></div>`;
   },
