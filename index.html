@@ -459,6 +459,9 @@ function LIENS() {
     ["MyHealth", "https://www.myhealth.belgium.be"], ["Mon dossier (Registre national)", "https://mondossier.rrn.fgov.be"], ["Aide pour mes dettes (médiation)", gg("médiation de dettes " + (p.ville || ""))]]]);
   const hu = [...new Set(D.dettes.map(x => x.huissier).filter(h => h && h !== "-"))];
   if (hu.length) L.push(["Mes huissiers / créanciers", hu.map(h => [h, gg("huissier " + h)])]);
+  const av = D.avocat || {};
+  L.push(["Aide juridique (pro deo)", [...(av.nom ? [["Mon avocat : " + av.nom + (av.tel ? " – " + av.tel : ""), av.mail ? "mailto:" + av.mail : (av.tel ? "tel:" + av.tel.replace(/[^0-9+]/g, "") : gg("avocat " + av.nom))]] : []),
+    ["Bureau d'aide juridique" + (p.ville ? " (" + p.ville + ")" : ""), gg("bureau d'aide juridique " + (p.ville || ""))], ["Infos aide juridique (avocats.be)", "https://avocats.be/fr/aide-juridique"]]]);
   L.push(["Famille & téléphones", [["iPhone – Localiser", "https://www.icloud.com/find"], ["Android – Localiser mon appareil", "https://www.google.com/android/find"],
     ["Google Family Link", "https://families.google.com/familylink/"], ["Déclarer un vol (police)", "https://www.police-on-web.be"]]]);
   return L;
