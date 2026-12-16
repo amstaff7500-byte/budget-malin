@@ -98,7 +98,7 @@ async function sauver() {
   clearTimeout(minSync); minSync = setTimeout(() => synchro(), 4000);
 }
 /* ================= Synchronisation PC <-> téléphone (via mon script Google, chiffrée) ================= */
-const CLES_SYNC = ["solde_reel", "ean", "idents", "demande_lecture", "lecture_le", "profil", "revenu", "jour_revenu", "ordres", "dettes", "limites", "energie", "epargne", "corrections", "telephones", "liens_perso", "rdv", "attentes"];
+const CLES_SYNC = ["solde_reel", "ean", "idents", "demande_lecture", "lecture_le", "profil", "revenu", "jour_revenu", "ordres", "dettes", "limites", "energie", "epargne", "corrections", "docs", "telephones", "liens_perso", "rdv", "attentes"];
 let CLE_SYNC = null, minSync = null, enSync = false;
 const hsh = v => { const s = JSON.stringify(v ?? null); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return String(h); };
 function versDoc() {
@@ -125,7 +125,7 @@ async function synchro(silence = true) {
       (distant.paiements || []).forEach(p => { if (!connus.has(p.id)) D.paiements.push(p); });
       D.paiements = D.paiements.filter(p => !sup.has(p.id));
     }
-    dedoublonner(); appliquerDettes();
+    dedoublonner(); IA.entrainer(); categoriserAuto(); appliquerDettes();
     const doc = versDoc(); et.hash = Object.fromEntries(CLES_SYNC.map(k => [k, hsh(doc[k])])); doc.majk = et.majk;
     await fetch(D.gmail.url, {method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.stringify({t: D.gmail.token, blob: await chiffrer(doc, CLE_SYNC)})});
     D.sync_le = new Date().toISOString(); LS["data"] = JSON.stringify(await chiffrer(D, CLE));
@@ -158,6 +158,9 @@ function statutOrdre(o, deb) {
   return p ? p.date : null;
 }
 // chaque paiement bancaire à un huissier/créancier fait baisser la dette correspondante (une seule fois)
+function categoriserAuto() {   // opérations lues par la banque : catégorie devinée (apprend de tes corrections)
+  let n = 0; D.paiements.forEach(p => { if (!p.cat && p.id.startsWith("api|")) { p.cat = p.montant < 0 ? "Rentrées" : IA.categorie(p.sujet); n++; } }); return n;
+}
 function appliquerDettes() {
   let n = 0;
   const groupes = {};
@@ -288,7 +291,8 @@ const IA = {
     const lignes = [];
     D.ordres.forEach(o => { if ((!o.debut || o.debut < iso(d1)) && !/ores|gaz|elec/i.test(norm(o.nom))) lignes.push(["Prélèvement", o.nom, +o.montant]); });
     const nj = jours(d0, d1);
-    for (const k of ["gaz", "elec"]) lignes.push(["Énergie", `Recharges ${k === "gaz" ? "gaz" : "électricité"} (${eur(D.energie[k].par_jour)}/j)`, Math.round(D.energie[k].par_jour * nj)]);
+    const SAISON = [1.15, 1.05, .9, .7, .5, .35, .3, .3, .45, .7, .95, 1.1], fs = k => k === "gaz" ? SAISON[d0.getMonth()] / SAISON[auj().getMonth()] : 1;
+    for (const k of ["gaz", "elec"]) lignes.push(["Énergie", `Recharges ${k === "gaz" ? "gaz" : "électricité"} (${eur(parJour(k) * fs(k))}/j${fs(k) !== 1 ? ", selon la saison" : ""})`, Math.round(parJour(k) * fs(k) * nj)]);
     // abonnements récurrents repérés (même marchand vu sur 2 mois différents)
     const vus = {}; D.paiements.filter(p => p.montant > 0 && ["Abonnements", "Santé"].includes(p.cat)).forEach(p => { const k = marchand(p.sujet); (vus[k] ??= {}); vus[k][p.date.slice(0, 7)] = (vus[k][p.date.slice(0, 7)] || 0) + p.montant; });
     for (const [k, m] of Object.entries(vus)) { const v = Object.values(m); if (v.length >= 2 || /netflix|spotify|disney/.test(k)) lignes.push(["Abonnement", k, Math.round(v.reduce((a, b) => a + b, 0) / v.length * 100) / 100]); }
@@ -465,6 +469,7 @@ window.lienRecharge = () => { const g = D.profil.gestionnaire, u = RECHARGE[g]; 
 const gg = q => "https://www.google.com/search?q=" + encodeURIComponent(q);
 function LIENS() {
   const p = D.profil, L = [], u = (k) => p[k] && URLS[k][p[k]] ? [[p[k], URLS[k][p[k]]]] : [];
+  L.push(["Mes démarches", [["📁 Mon dossier administratif", "https://claude.ai/artifact/FWD4fEeyLhMLA1p7gB49rG"]]]);
   L.push(["Banque & argent", [...u("banque"), ["MyMinfin (impôts)", "https://eservices.minfin.fgov.be/myminfin-web/"], ["Itsme", "https://www.itsme-id.com/fr-BE"]]]);
   L.push(["Énergie & télécom", [...u("gestionnaire"), ...(RECHARGE[p.gestionnaire] ? [["Recharger le compteur", RECHARGE[p.gestionnaire]]] : []), ...u("energie"), ...u("operateur"),
     ["Tarif social énergie", "https://economie.fgov.be/fr/themes/energie/prix-de-lenergie/tarif-social-pour-lenergie"], ["Offre internet sociale", "https://economie.fgov.be/fr/themes/line/offre-internet-sociale"]]]);
@@ -557,6 +562,12 @@ const ECRANS = {
       ${(D.attentes || []).filter(a => !a.fait && (auj() - new Date(a.depuis + "T12:00")) / 864e5 >= 10).map(a => `<div class="al" onclick="ONGLET='rdv';rendre()"><b>⏳ Pas de réponse de ${esc(a.qui)}</b><br>${esc(a.quoi)} – à relancer</div>`).join("")}
       ${graves.map(([a, b]) => `<div class="al r"><b>⚠️ ${esc(a)}</b><br>${esc(b)}</div>`).join("")}
       ${(D.courrier || []).length ? `<div class="card"><h2>📬 Courrier important${D.courrier.filter(c => c.nonlu).length ? ` <span class="neg">(${D.courrier.filter(c => c.nonlu).length} non lu)</span>` : ""}</h2>${D.courrier.slice(0, 6).map(c => `<a class="li" style="text-decoration:none;color:inherit" href="https://mail.google.com/mail/u/0/#all/${encodeURIComponent(c.id)}" target="_blank" rel="noopener"><span>${c.nonlu ? "🔴 " : ""}<b>${esc(c.dossier)}</b> – ${esc(c.sujet).slice(0, 60)}<div class="small">${esc(c.de)} • ${c.date.slice(8)}/${c.date.slice(5, 7)}</div></span></a>`).join("")}</div>` : ""}
+      ${(() => { const t = auj(), lun = new Date(t.getFullYear(), t.getMonth(), t.getDate() - (t.getDay() + 6) % 7), env = Object.entries(D.limites || {});
+        const sem = IA.depenses(lun), tot = sem.reduce((s, p) => s + p.montant, 0);
+        const res = t.getDay() === 0 || t.getDay() === 1 ? `<div class="small" style="margin-bottom:6px">📋 <b>Résumé</b> : ${eur(tot)} dépensés depuis lundi • reste ${eur(IA.prevision().dispo)} jusqu'au revenu • ${IA.prevision().avenir.length} prélèvement(s) à venir</div>` : "";
+        return env.length || res ? `<div class="card"><h2>🗓️ Cette semaine</h2>${res}${env.map(([c, l]) => { const lim = l * 7 / 30.4, d = sem.filter(p => p.cat === c).reduce((s, p) => s + p.montant, 0); return `<div class="pl"><span>${esc(c)}</span><span class="small">${eur(d)} / ${eur(lim)}</span></div><div class="bar"><i style="width:${Math.min(100, d / lim * 100)}%;${d > lim ? "background:var(--r)" : ""}"></i></div>`; }).join("")}</div>` : ""; })()}
+      ${(D.relances || []).map(c => `<div class="al" onclick="window.open('https://mail.google.com/mail/u/0/#all/${encodeURIComponent(c.id)}')"><b>⏳ Pas de réponse (${esc(c.dossier)}) depuis ${c.jours} j</b><br>${esc(c.sujet).slice(0, 70)} – à relancer</div>`).join("")}
+      ${(D.docs || []).filter(x => { const j = (new Date(x.date + "T12:00").setMonth(new Date(x.date + "T12:00").getMonth() + 2) - auj()) / 864e5; return j <= 10; }).map(x => `<div class="al r" onclick="ONGLET='rdv';rendre()"><b>📄 ${esc(x.nom)}</b><br>daté du ${x.date.slice(8)}/${x.date.slice(5, 7)} : bientôt plus valable (2 mois) – à redemander</div>`).join("")}
       ${rappelsSync().map(t => `<div class="al r" onclick="synchro(false)"><b>🔄 ${esc(t)}</b></div>`).join("")}
       <div class="tuiles">
         <div class="tuile" onclick="soldeReel()"><div class="ti">💶</div><div class="small">Après prélèvements</div><div class="tv ${pv.dispo < 0 ? "neg" : ""}">${eur(pv.dispo)}</div>
@@ -705,7 +716,11 @@ const ECRANS = {
   },
   rdv() {
     const l = (D.rdv ||= []).filter(x => rdvDate(x) > Date.now() - 3 * 3600e3).sort((a, b) => rdvDate(a) - rdvDate(b));
-    $("#m").innerHTML = `<div class="card"><h2>📅 Ajouter un rendez-vous</h2>
+    $("#m").innerHTML = `<div class="card"><h2>📄 Documents à durée limitée</h2><div class="small">Composition de ménage, attestations… L'appli prévient 10 jours avant les 2 mois.</div>
+      ${(D.docs || []).map((x, i) => `<div class="li"><span>${esc(x.nom)}<div class="small">du ${x.date}</div></span><button class="btn btn2" style="width:auto;padding:4px 9px" onclick="D.docs.splice(${i},1);fin()">✕</button></div>`).join("")}
+      <div class="row"><input id="dnom" placeholder="Document"><input id="ddat" type="date" value="${iso(auj())}"></div>
+      <button class="btn btn2" onclick="const n=$('#dnom').value.trim();if(n){(D.docs||=[]).push({nom:n,date:$('#ddat').value});fin()}">Ajouter le document</button></div>
+      <div class="card"><h2>📅 Ajouter un rendez-vous</h2>
       <div class="row"><input id="rd" type="date" value="${iso(auj())}"><input id="rh" type="time" placeholder="Heure (vide = journée)"></div>
       <input id="rq" placeholder="Quoi (ex : CPAS, Bulex…)"><input id="rl" placeholder="Où"><input id="rn" placeholder="À apporter / notes">
       <button class="btn" onclick="ajoutRdv()">Ajouter</button>
@@ -863,7 +878,20 @@ window.importer = async f => {
   else return alert("Fichier non reconnu");
   if (D.ordres.length) D.configure = true; if (!CLE_SYNC && D.gmail?.token) { const p = prompt("Ton code de l'appli (pour activer la synchro avec le PC)"); if (p) await preparerSync(p); } await sauver(); alert("Import terminé ✅"); rendre();
 };
-window.changerPin = async () => { const p = prompt("Nouveau code (6 chiffres min.)"); if (!p || p.length < 6) return; const sel = crypto.getRandomValues(new Uint8Array(16)); LS["sel"] = b64(sel); CLE = await deriver(p, sel); await sauver(); alert("Code changé ✅"); };
+window.changerPin = async () => {
+  const a = prompt("Code actuel"); if (!a) return;
+  try { await dechiffrer(JSON.parse(LS["data"]), await deriver(a, unb64(LS["sel"]))); } catch { return alert("Code actuel incorrect"); }
+  const p = prompt("Nouveau code : 10 caractères minimum, lettres et chiffres (ex : Tournai2027jm)"); if (!p) return;
+  if (p.length < 10 || !/\d/.test(p) || !/[a-z]/i.test(p)) return alert("Trop court : 10 caractères minimum, avec des lettres ET des chiffres.");
+  if (p !== prompt("Retape le nouveau code")) return alert("Les deux codes ne correspondent pas");
+  if (!confirm("Après le changement, il faudra aussi mettre ce code sur le PC et sur le serveur (je te donne la commande). Continuer ?")) return;
+  await synchro(true);   // dernière synchro avec l'ancien code
+  const sel = crypto.getRandomValues(new Uint8Array(16)); LS["sel"] = b64(sel); CLE = await deriver(p, sel);
+  await preparerSync(p); await sauver();
+  if (D.gmail?.url && CLE_SYNC) { const doc = versDoc(); doc.majk = D.sync?.majk || {};   // on renvoie tout, chiffré avec le nouveau code
+    await fetch(D.gmail.url, {method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.stringify({t: D.gmail.token, blob: await chiffrer(doc, CLE_SYNC)})}); }
+  alert("Code changé ✅ Pense à le mettre à jour sur le PC et le serveur.");
+};
 
 /* ================= Mails (via le script Google de l'utilisateur) ================= */
 window.lireMails = async (silence) => {
@@ -900,7 +928,7 @@ window.lireMails = async (silence) => {
 window.lireCourrier = async () => {
   if (!D?.gmail?.url) return;
   try { const r = await (await fetch(`${D.gmail.url}?t=${encodeURIComponent(D.gmail.token)}&a=courrier`)).json();
-    if (Array.isArray(r.courrier)) { D.courrier = r.courrier; if (ONGLET === "accueil" && !document.querySelector("input:focus")) rendre(); } } catch (e) {}
+    if (Array.isArray(r.courrier)) { D.courrier = r.courrier.filter(c => !c.relance); D.relances = r.courrier.filter(c => c.relance); if (ONGLET === "accueil" && !document.querySelector("input:focus")) rendre(); } } catch (e) {}
 };
 window.lireTx = async () => {
   if (!D.gmail?.url) return;
@@ -941,14 +969,14 @@ function ecranPin(mode) {
       <button class="btn btn2" style="margin-top:8px" onclick="ecranPin('relier')">J'ai déjà un profil sur un autre appareil</button>
       ${P.length ? `<button class="btn btn2" style="margin-top:8px;font-size:13px" onclick="ecranPin(${P.length > 1 ? "'choisir'" : "'ouvrir'"})">← Retour</button>` : ""}`,
     creer: `<div class="small">Choisis ton code secret (6 chiffres minimum).<br>Il protège et chiffre tout. Ce sera le même sur tous tes appareils.</div>
-      <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="new-password"><input id="pin2" class="pin" type="password" inputmode="numeric" placeholder="confirmer" onkeydown="if(event.key==='Enter')ouvrir()">
+      <input id="pin" class="pin" type="password" autocapitalize="off" autocomplete="new-password"><input id="pin2" class="pin" type="password" autocapitalize="off" placeholder="confirmer" onkeydown="if(event.key==='Enter')ouvrir()">
       <button class="btn" onclick="ouvrir()">Créer</button><button class="btn btn2" style="margin-top:8px" onclick="ecranPin('accueil')">Retour</button>`,
     relier: `<div class="small">Sur ton autre appareil : <b>Profil › 📲 Ajouter un appareil</b>, puis ouvre ici le lien reçu${lien ? "" : " (ou colle-le ci-dessous)"}.</div>
       ${lien ? `<div class="al" style="text-align:left">✅ Lien d'appareil reconnu</div>` : `<textarea id="lien" rows="3" placeholder="Colle ici le lien (ou tout le message reçu)"></textarea>`}
-      <input id="pin" class="pin" type="password" inputmode="numeric" placeholder="ton code" autocomplete="current-password" onkeydown="if(event.key==='Enter')relier()">
+      <input id="pin" class="pin" type="password" autocapitalize="off" placeholder="ton code" autocomplete="current-password" onkeydown="if(event.key==='Enter')relier()">
       <button class="btn" onclick="relier()">Retrouver mon profil</button>${existe ? "" : `<button class="btn btn2" style="margin-top:8px" onclick="history.replaceState(null,'',location.pathname);ecranPin('accueil')">Retour</button>`}`,
     ouvrir: `${P.length > 1 ? `<button class="btn btn2" style="width:auto;padding:6px 12px;font-size:13px;margin-bottom:8px" onclick="ecranPin('choisir')">⇄ Changer de profil</button><br>` : ""}<div class="small">Bonjour ${esc(LS["nom"] || "")} 👋 — entre ton code</div>
-      <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="current-password" onkeydown="if(event.key==='Enter')ouvrir()">
+      <input id="pin" class="pin" type="password" autocapitalize="off" autocomplete="current-password" onkeydown="if(event.key==='Enter')ouvrir()">
       <button class="btn" onclick="ouvrir()">Déverrouiller</button>
       <button class="btn btn2" style="margin-top:8px;font-size:13px" onclick="ecranPin('accueil')">＋ Ajouter un autre profil</button>`
   };
@@ -1008,7 +1036,7 @@ window.ouvrir = async () => {
     D = {...NOUVEAU(), ...D}; LS["essais"] = 0; verrouAuto();
     D.paiements.forEach(p => { if (p.cat === "Abonnements" && /paypal|ebay/i.test(p.sujet)) p.cat = "Achats en ligne"; });
     if (!D.fix_beo_0812) { const mv = D.paiements.filter(p => p.id.startsWith("csv|beo|") && /EUR|Analyse/.test(p.sujet)).map(p => p.id); D.paiements = D.paiements.filter(p => !mv.includes(p.id)); D.supprimes = [...new Set([...(D.supprimes || []), ...mv])]; D.fix_beo_0812 = true; }
-    if (dedoublonner() + appliquerDettes()) LS["data"] = JSON.stringify(await chiffrer(D, CLE));
+    IA.entrainer(); if (dedoublonner() + categoriserAuto() + appliquerDettes()) LS["data"] = JSON.stringify(await chiffrer(D, CLE));
     await preparerSync(pin); demanderLecture(); synchro(); lireTx(); lireCourrier();
     D.profil.prenom ? rendre() : formProfil(true);
     if (D.gmail?.url && (!D.mails_lus || Date.now() - new Date(D.mails_lus) > 3600e3)) lireMails(true);
