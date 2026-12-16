@@ -190,6 +190,7 @@ const parJour = k => { const e = D.energie[k], t = D.energie.tarifs || {};
 /* solde estimé du compteur : dernier solde connu − consommation depuis */
 const soldeE = k => { const e = D.energie[k]; if (!e.date) return +e.solde || 0; const nj = Math.max(0, (Date.now() - new Date(e.date)) / 864e5); return Math.round(((+e.solde || 0) - (parJour(k) || 0) * nj) * 100) / 100; };
 const preparerSync = async pin => { if (D?.gmail?.token) CLE_SYNC = await deriver(pin, enc.encode(D.gmail.token)); };
+setInterval(() => { if (CLE && !document.hidden) synchro(); }, 120000);   // tous les appareils ouverts se mettent à jour seuls, toutes les 2 min
 let minuteur, cacheLe = 0; const verrouAuto = () => { clearTimeout(minuteur); minuteur = setTimeout(() => { CLE = null; D = null; ecranPin(); }, 15 * 60000); };
 ["click", "keydown", "touchstart"].forEach(e => addEventListener(e, () => CLE && verrouAuto()));
 document.addEventListener("visibilitychange", () => {   // verrou seulement après 5 min passées hors de l'appli
