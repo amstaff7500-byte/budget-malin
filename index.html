@@ -561,12 +561,12 @@ const ECRANS = {
       ${rdvProches().map(x => `<div class="al r" onclick="ONGLET='rdv';rendre()"><b>📅 ${rdvQuand(x)} : ${esc(x.quoi)}</b>${x.lieu ? "<br>" + esc(x.lieu) : ""}${x.notes ? "<br>" + esc(x.notes) : ""}</div>`).join("")}
       ${(D.attentes || []).filter(a => !a.fait && (auj() - new Date(a.depuis + "T12:00")) / 864e5 >= 10).map(a => `<div class="al" onclick="ONGLET='rdv';rendre()"><b>⏳ Pas de réponse de ${esc(a.qui)}</b><br>${esc(a.quoi)} – à relancer</div>`).join("")}
       ${graves.map(([a, b]) => `<div class="al r"><b>⚠️ ${esc(a)}</b><br>${esc(b)}</div>`).join("")}
-      ${(D.courrier || []).length ? `<div class="card"><h2>📬 Courrier important${D.courrier.filter(c => c.nonlu).length ? ` <span class="neg">(${D.courrier.filter(c => c.nonlu).length} non lu)</span>` : ""}</h2>${D.courrier.slice(0, 6).map(c => `<a class="li" style="text-decoration:none;color:inherit" href="https://mail.google.com/mail/u/0/#all/${encodeURIComponent(c.id)}" target="_blank" rel="noopener"><span>${c.nonlu ? "🔴 " : ""}<b>${esc(c.dossier)}</b> – ${esc(c.sujet).slice(0, 60)}<div class="small">${esc(c.de)} • ${c.date.slice(8)}/${c.date.slice(5, 7)}</div></span></a>`).join("")}</div>` : ""}
+      ${(D.courrier || []).length ? `<div class="card"><h2>📬 Courrier important${D.courrier.filter(c => c.nonlu).length ? ` <span class="neg">(${D.courrier.filter(c => c.nonlu).length} non lu)</span>` : ""}</h2>${D.courrier.slice(0, 6).map(c => `<a class="li" style="text-decoration:none;color:inherit;cursor:pointer" onclick="lireMailApp('${encodeURIComponent(c.id)}')"><span>${c.nonlu ? "🔴 " : ""}<b>${esc(c.dossier)}</b> – ${esc(c.sujet).slice(0, 60)}<div class="small">${esc(c.de)} • ${c.date.slice(8)}/${c.date.slice(5, 7)}</div></span></a>`).join("")}</div>` : ""}
       ${(() => { const t = auj(), lun = new Date(t.getFullYear(), t.getMonth(), t.getDate() - (t.getDay() + 6) % 7), env = Object.entries(D.limites || {});
         const sem = IA.depenses(lun), tot = sem.reduce((s, p) => s + p.montant, 0);
         const res = t.getDay() === 0 || t.getDay() === 1 ? `<div class="small" style="margin-bottom:6px">📋 <b>Résumé</b> : ${eur(tot)} dépensés depuis lundi • reste ${eur(IA.prevision().dispo)} jusqu'au revenu • ${IA.prevision().avenir.length} prélèvement(s) à venir</div>` : "";
         return env.length || res ? `<div class="card"><h2>🗓️ Cette semaine</h2>${res}${env.map(([c, l]) => { const lim = l * 7 / 30.4, d = sem.filter(p => p.cat === c).reduce((s, p) => s + p.montant, 0); return `<div class="pl"><span>${esc(c)}</span><span class="small">${eur(d)} / ${eur(lim)}</span></div><div class="bar"><i style="width:${Math.min(100, d / lim * 100)}%;${d > lim ? "background:var(--r)" : ""}"></i></div>`; }).join("")}</div>` : ""; })()}
-      ${(D.relances || []).map(c => `<div class="al" onclick="window.open('https://mail.google.com/mail/u/0/#all/${encodeURIComponent(c.id)}')"><b>⏳ Pas de réponse (${esc(c.dossier)}) depuis ${c.jours} j</b><br>${esc(c.sujet).slice(0, 70)} – à relancer</div>`).join("")}
+      ${(D.relances || []).map(c => `<div class="al" onclick="lireMailApp('${encodeURIComponent(c.id)}')"><b>⏳ Pas de réponse (${esc(c.dossier)}) depuis ${c.jours} j</b><br>${esc(c.sujet).slice(0, 70)} – à relancer</div>`).join("")}
       ${(D.docs || []).filter(x => { const j = (new Date(x.date + "T12:00").setMonth(new Date(x.date + "T12:00").getMonth() + 2) - auj()) / 864e5; return j <= 10; }).map(x => `<div class="al r" onclick="ONGLET='rdv';rendre()"><b>📄 ${esc(x.nom)}</b><br>daté du ${x.date.slice(8)}/${x.date.slice(5, 7)} : bientôt plus valable (2 mois) – à redemander</div>`).join("")}
       ${rappelsSync().map(t => `<div class="al r" onclick="synchro(false)"><b>🔄 ${esc(t)}</b></div>`).join("")}
       <div class="tuiles">
@@ -925,6 +925,21 @@ window.lireMails = async (silence) => {
   } catch (e) { if (!silence) alert("Lecture impossible : " + e); }
 };
 /* paiements Apple Pay (raccourci iPhone → script Google) */
+window.lireMailApp = async id => {   // ouvre le mail dans l'appli ; Gmail le marque comme lu
+  const ov = document.createElement("div");
+  ov.style.cssText = "position:fixed;inset:0;background:#0008;z-index:99;display:flex;align-items:flex-end;justify-content:center";
+  ov.innerHTML = `<div class="card" style="width:100%;max-width:720px;max-height:88vh;overflow:auto;margin:0;border-radius:16px 16px 0 0"><div class="small">Chargement…</div></div>`;
+  ov.onclick = e => { if (e.target === ov) ov.remove(); }; document.body.appendChild(ov);
+  try {
+    const r = await (await fetch(`${D.gmail.url}?t=${encodeURIComponent(D.gmail.token)}&a=lire&id=${id}`)).json();
+    if (r.erreur) throw r.erreur;
+    ov.firstChild.innerHTML = `<div style="display:flex;gap:8px;align-items:center"><h2 style="flex:1;margin:0">${esc(r.sujet)}</h2><button class="btn btn2" style="width:auto;padding:6px 12px" onclick="this.closest('[style*=fixed]').remove()">✕</button></div>` +
+      r.messages.map(m => `<div style="border-top:1px solid #ddd;margin-top:10px;padding-top:8px"><div class="small"><b>${esc(m.de)}</b> • ${esc(m.date)}</div>
+        <div style="white-space:pre-wrap;font-size:14px;line-height:1.45;margin-top:6px">${esc(m.texte)}</div>${m.pj.length ? `<div class="small">📎 ${m.pj.map(esc).join(", ")}</div>` : ""}</div>`).join("") +
+      `<a class="btn btn2" style="display:block;text-align:center;margin-top:12px" href="https://mail.google.com/mail/u/0/#all/${id}" target="_blank" rel="noopener">Ouvrir dans Gmail (répondre, pièces jointes)</a>`;
+    const c = (D.courrier || []).find(x => encodeURIComponent(x.id) === id); if (c && c.nonlu) { c.nonlu = false; sauver(); }
+  } catch (e) { ov.firstChild.innerHTML = `<div class="small">Impossible de lire ce mail (${esc(String(e))}).</div><a class="btn btn2" href="https://mail.google.com/mail/u/0/#all/${id}" target="_blank">Ouvrir dans Gmail</a>`; }
+};
 window.lireCourrier = async () => {
   if (!D?.gmail?.url) return;
   try { const r = await (await fetch(`${D.gmail.url}?t=${encodeURIComponent(D.gmail.token)}&a=courrier`)).json();
