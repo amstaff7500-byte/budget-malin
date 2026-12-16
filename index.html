@@ -448,7 +448,7 @@ const URLS = {
   energie: {"Engie": "https://www.engie.be", "Luminus": "https://www.luminus.be", "TotalEnergies": "https://www.totalenergies.be", "Eneco": "https://www.eneco.be", "Mega": "https://www.mega.be", "Octa+": "https://www.octaplus.be"}
 };
 const RECHARGE = {"Ores": "https://recharger.ores.be", "Resa": "https://www.resa.be", "Fluvius": "https://www.fluvius.be", "Sibelga": "https://www.sibelga.be"};
-window.lienRecharge = () => { const g = D.profil.gestionnaire, u = RECHARGE[g]; return u ? `<a class="lien" href="${u}" target="_blank">Recharger le compteur (${esc(g)})<small>${u.replace("https://", "")}</small></a>` : ""; };
+window.lienRecharge = () => { const g = D.profil.gestionnaire, u = RECHARGE[g]; return u ? (g === "Ores" ? `<a class="lien" href="https://recharger.ores.be/ores/customer-list" target="_blank" rel="noopener" onclick="if(D.idents?.ores)navigator.clipboard.writeText(D.idents.ores).catch(()=>{})">📖 Lire mes compteurs (mon profil Ores)<small>${D.idents?.ores ? "identifiant copié en ouvrant • " : ""}recharger.ores.be/ores/customer-list</small></a>` : "") + `<a class="lien" href="${u}" target="_blank">Recharger le compteur (${esc(g)})<small>${u.replace("https://", "")}</small></a>` : ""; };
 const gg = q => "https://www.google.com/search?q=" + encodeURIComponent(q);
 function LIENS() {
   const p = D.profil, L = [], u = (k) => p[k] && URLS[k][p[k]] ? [[p[k], URLS[k][p[k]]]] : [];
