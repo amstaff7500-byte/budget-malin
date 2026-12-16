@@ -936,9 +936,12 @@ window.lireMailApp = async id => {   // ouvre le mail dans l'appli ; Gmail le ma
     ov.firstChild.innerHTML = `<div style="display:flex;gap:8px;align-items:center"><h2 style="flex:1;margin:0">${esc(r.sujet)}</h2><button class="btn btn2" style="width:auto;padding:6px 12px" onclick="this.closest('[style*=fixed]').remove()">✕</button></div>` +
       r.messages.map(m => `<div style="border-top:1px solid #ddd;margin-top:10px;padding-top:8px"><div class="small"><b>${esc(m.de)}</b> • ${esc(m.date)}</div>
         <div style="white-space:pre-wrap;font-size:14px;line-height:1.45;margin-top:6px">${esc(m.texte)}</div>${m.pj.length ? `<div class="small">📎 ${m.pj.map(esc).join(", ")}</div>` : ""}</div>`).join("") +
-      `<a class="btn btn2" style="display:block;text-align:center;margin-top:12px" href="https://mail.google.com/mail/u/0/#all/${id}" target="_blank" rel="noopener">Ouvrir dans Gmail (répondre, pièces jointes)</a>`;
+      (/iphone|ipad/i.test(navigator.userAgent)
+        ? (r.msgid ? `<a class="btn" style="display:block;text-align:center;margin-top:12px" href="message://%3C${encodeURIComponent(r.msgid)}%3E">✉️ Ouvrir dans Mail (iPhone)</a>` : "") +
+          `<a class="btn btn2" style="display:block;text-align:center;margin-top:8px" href="googlegmail:///cv=${id}">Ouvrir dans l'appli Gmail</a>`
+        : `<a class="btn btn2" style="display:block;text-align:center;margin-top:12px" href="https://mail.google.com/mail/u/0/#all/${id}" target="_blank" rel="noopener">Ouvrir dans Gmail (répondre, pièces jointes)</a>`);
     const c = (D.courrier || []).find(x => encodeURIComponent(x.id) === id); if (c && c.nonlu) { c.nonlu = false; sauver(); }
-  } catch (e) { ov.firstChild.innerHTML = `<div class="small">Impossible de lire ce mail (${esc(String(e))}).</div><a class="btn btn2" href="https://mail.google.com/mail/u/0/#all/${id}" target="_blank">Ouvrir dans Gmail</a>`; }
+  } catch (e) { ov.firstChild.innerHTML = `<div class="small">Impossible de lire ce mail (${esc(String(e))}).</div><a class="btn btn2" href="${/iphone|ipad/i.test(navigator.userAgent) ? `googlegmail:///cv=${id}` : `https://mail.google.com/mail/u/0/#all/${id}`}" target="_blank">Ouvrir dans Gmail</a>`; }
 };
 window.lireCourrier = async () => {
   if (!D?.gmail?.url) return;
