@@ -135,11 +135,12 @@ async function synchro(silence = true) {
 /* doublons : même montant, à 1 jour près, même magasin ou même catégorie, dont au moins un ajouté à la main / par mail.
    On garde le relevé bancaire, puis le mail, puis la saisie manuelle. */
 function dedoublonner() {
-  const rang = p => p.id.startsWith("csv|") ? 0 : p.id.startsWith("mail|") || p.src === "mail" ? 1 : 2;
+  const rang = p => p.id.startsWith("api|") ? -1 : p.id.startsWith("csv|") ? 0 : p.id.startsWith("mail|") || p.src === "mail" ? 1 : 2;
+  const banq = p => rang(p) <= 0, src = p => p.id.split("|")[0];   // 2 ops identiques d'une même source bancaire = 2 vrais paiements
   const L = [...D.paiements].sort((a, b) => rang(a) - rang(b)), garde = [], vire = [];
   for (const p of L) {
     const dbl = garde.find(q => Math.abs(q.montant - p.montant) < .01 && Math.abs(jours(new Date(q.date), new Date(p.date))) <= 1
-      && !(rang(q) === 0 && rang(p) === 0) && (marchand(q.sujet) === marchand(p.sujet) || q.cat === p.cat || rang(q) === 0));
+      && !(banq(q) && banq(p) && src(q) === src(p)) && (marchand(q.sujet) === marchand(p.sujet) || q.cat === p.cat || banq(q)));
     dbl ? vire.push(p.id) : garde.push(p);
   }
   if (vire.length) { D.paiements = D.paiements.filter(p => !vire.includes(p.id)); D.supprimes = [...new Set([...(D.supprimes || []), ...vire])]; }
@@ -148,7 +149,7 @@ function dedoublonner() {
 /* ================= Rapprochement avec la banque ================= */
 const MOTS_VIDES = new Set(["huissier", "ordre", "permanent", "virement", "dossiers", "dossier", "retard", "recharge", "loyer", "rendu", "credit", "ville", "region", "taxe", "taxes", "tournai", "finances", "wallonne", "circulation", "cession", "creance", "paiement", "instantane"]);
 const jetons = (...t) => [...new Set(t.filter(Boolean).flatMap(x => norm(x).replace(/[()\d+]/g, " ").split(/[\s,/.-]+/)).filter(w => w.length > 3 && !MOTS_VIDES.has(w)))];
-const bancaire = p => p.montant > 0 && (p.id.startsWith("csv|") || p.id.startsWith("mail|") || p.src === "mail");
+const bancaire = p => p.montant > 0 && (p.id.startsWith("csv|") || p.id.startsWith("api|") || p.id.startsWith("mail|") || p.src === "mail");
 // un ordre permanent est-il déjà passé sur le compte pendant la période ?
 function statutOrdre(o, deb) {
   const J = jetons(o.nom, o.cle);
@@ -188,7 +189,7 @@ let minuteur, cacheLe = 0; const verrouAuto = () => { clearTimeout(minuteur); mi
 document.addEventListener("visibilitychange", () => {   // verrou seulement après 5 min passées hors de l'appli
   if (document.hidden) cacheLe = Date.now();
   else if (CLE && cacheLe && Date.now() - cacheLe > 5 * 60000) { CLE = null; D = null; ecranPin(); }
-  else if (CLE) { verrouAuto(); lireMails(true); lireTx(); demanderLecture(); synchro(); }
+  else if (CLE) { verrouAuto(); lireMails(true); lireTx(); demanderLecture(); synchro(); lireCourrier(); }
 });
 
 /* ================= Profils sur cet appareil ================= */
@@ -389,7 +390,19 @@ const IA = {
     return `✅ Ajouté : ${a.lib} ${eur(a.mt)} le ${d.toLocaleDateString("fr-BE")} (${cat}).`;
   },
   repondre(question) {
-    const q = norm(question), pv = this.prevision();
+    const q = norm(question), pv = this.prevision(), sr = D.solde_reel;
+    if (/courrier|recu.*(mail|lettre)|nouvelles? de|a ecrit|repondu/.test(q)) { const c = D.courrier || [];
+      return c.length ? "Courrier important (14 derniers jours) :\n" + c.slice(0, 8).map(x => `• ${x.date.slice(8)}/${x.date.slice(5, 7)} ${x.nonlu ? "🔴 " : ""}${x.dossier} – ${x.sujet}`).join("\n") : "Aucun courrier important ces 14 derniers jours."; }
+    if (/solde|banque|compte|beobank|en attente/.test(q) && !/gaz|elec|compteur/.test(q)) {
+      if (!sr) return "Je n'ai pas encore lu ton compte : ouvre l'appli quelques minutes, le serveur va le lire.";
+      const at = sr.attente || [];
+      return `Compte Beobank : ${eur(+sr.montant)} disponibles (lu le ${sr.date.slice(8)}/${sr.date.slice(5, 7)}).` + (at.length ? `\nDont en attente : ` + at.map(a => `${a.lib} ${eur(a.montant)}`).join(", ") + "." : "") + (sr.erreur ? `\n⚠️ Dernière lecture en erreur : ${sr.erreur}` : "") + `\nAprès les prélèvements à venir : ${eur(pv.dispo)}.`; }
+    if (/loyer/.test(q)) { const m = iso(auj()).slice(0, 7), p = D.paiements.find(x => (x.cat === "Loyer" || /loyer|bryon/i.test(x.sujet)) && x.montant > 0 && x.date.slice(0, 7) === m);
+      return p ? `✅ Loyer payé ce mois-ci : ${eur(p.montant)} le ${p.date.slice(8)}/${p.date.slice(5, 7)}.` : "❌ Loyer pas encore payé ce mois-ci (à virer pour le 28)."; }
+    if (/\bris\b|revenu|cpas.*(arrive|paye|verse)|arrive/.test(q)) { const p = [...D.paiements].filter(x => x.montant <= -Math.max(300, (+D.revenu || 0) * .5)).sort((a, b) => b.date.localeCompare(a.date))[0];
+      return p ? `Dernier revenu reçu : ${eur(-p.montant)} le ${p.date.slice(8)}/${p.date.slice(5, 7)} (${p.sujet}).` : "Je ne vois pas encore de revenu sur le compte."; }
+    if (/dette|huissier|rembours|fini|termine/.test(q)) { const f = this.finDettes().filter(([x]) => jetons(x.creancier, x.huissier, x.ref).some(w => q.includes(w)));
+      if (f.length) return f.map(([x, t]) => `• ${x.creancier} (${x.huissier || "-"}) : reste ${eur(+x.montant)}${+x.mensuel ? `, ${eur(+x.mensuel)}/mois` : ""} → ${t}${(x.payes || []).length ? ` • ${x.payes.length} paiement(s) déjà déduit(s)` : ""}`).join("\n"); }
     if (/mois prochain|mois suivant|prochain mois|facture|estim|prevoir|janvier|fevrier/.test(q)) {
       const e = this.estimation(), par = {};
       e.lignes.forEach(l => (par[l[0]] ??= []).push(l));
@@ -431,7 +444,7 @@ const IA = {
     const mots = q.split(/\s+/).filter(w => w.length > 3);
     const trouve = D.paiements.filter(p => mots.some(w => norm(p.sujet).includes(w)));
     if (trouve.length) { const t = trouve.filter(p => p.montant > 0).reduce((s, p) => s + p.montant, 0); return `J'ai trouvé ${trouve.length} opération(s) liée(s) à « ${question} » : ${eur(t)} au total.\nDernière : ${trouve.at(-1).sujet} ${eur(Math.abs(trouve.at(-1).montant))} le ${trouve.at(-1).date}.`; }
-    return "Exemples :\n• j'ai rechargé 20 € de gaz\n• j'ai payé 12,50 € chez Lidl\n• solde élec 45\n• combien je peux dépenser par jour ?\n• combien en tabac ce mois ?\n• prélèvements à venir • mes dettes • alertes • conseil";
+    return "Exemples :\n• mon solde • courrier important • loyer payé ? • RIS arrivé ?\n• quand je finis Delangre ?\n• j'ai rechargé 20 € de gaz\n• j'ai payé 12,50 € chez Lidl\n• solde élec 45\n• combien je peux dépenser par jour ?\n• combien en tabac ce mois ?\n• prélèvements à venir • mes dettes • alertes • conseil";
   }
 };
 
@@ -531,6 +544,7 @@ const ECRANS = {
           <circle cx="64" cy="64" r="52" stroke="#fff" stroke-width="12" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}" transform="rotate(-90 64 64)"/>
           <text x="64" y="60" text-anchor="middle" fill="#fff" font-size="22" font-weight="700">${Math.max(0, pv.parJour - depJour).toFixed(0)} €</text><text x="64" y="80" text-anchor="middle" fill="#ffffffcc" font-size="9.5">reste aujourd'hui</text></svg>
           <div><div class="hl">Sur ton compte</div><div class="hb">${eur(pv.compte)}</div>
+          ${(D.solde_reel?.attente || []).length ? `<div class="hl">dont ${eur(D.solde_reel.attente.reduce((s, a) => s + a.montant, 0))} en attente : ${D.solde_reel.attente.map(a => esc(a.lib).slice(0, 18)).join(", ")}</div>` : ""}
           <div class="hl">${pv.fixe ? `Après prélèvements à venir (${eur(pv.fixe)}) : <b>${eur(pv.dispo)}</b>` : "Aucun prélèvement avant ton revenu"}</div>
           <div class="hl">Soit <b>${eur(Math.max(0, pv.parJour))}</b> par jour jusqu'au ${pv.fin.toLocaleDateString("fr-BE", {day: "numeric", month: "long"})}</div>
           <div class="hl" style="margin-top:8px">Dépensé aujourd'hui : <b>${eur(depJour)}</b></div><div class="hl">${pv.nj} jours restants</div></div></div>
@@ -542,6 +556,7 @@ const ECRANS = {
       ${rdvProches().map(x => `<div class="al r" onclick="ONGLET='rdv';rendre()"><b>📅 ${rdvQuand(x)} : ${esc(x.quoi)}</b>${x.lieu ? "<br>" + esc(x.lieu) : ""}${x.notes ? "<br>" + esc(x.notes) : ""}</div>`).join("")}
       ${(D.attentes || []).filter(a => !a.fait && (auj() - new Date(a.depuis + "T12:00")) / 864e5 >= 10).map(a => `<div class="al" onclick="ONGLET='rdv';rendre()"><b>⏳ Pas de réponse de ${esc(a.qui)}</b><br>${esc(a.quoi)} – à relancer</div>`).join("")}
       ${graves.map(([a, b]) => `<div class="al r"><b>⚠️ ${esc(a)}</b><br>${esc(b)}</div>`).join("")}
+      ${(D.courrier || []).length ? `<div class="card"><h2>📬 Courrier important${D.courrier.filter(c => c.nonlu).length ? ` <span class="neg">(${D.courrier.filter(c => c.nonlu).length} non lu)</span>` : ""}</h2>${D.courrier.slice(0, 6).map(c => `<a class="li" style="text-decoration:none;color:inherit" href="https://mail.google.com/mail/u/0/#all/${encodeURIComponent(c.id)}" target="_blank" rel="noopener"><span>${c.nonlu ? "🔴 " : ""}<b>${esc(c.dossier)}</b> – ${esc(c.sujet).slice(0, 60)}<div class="small">${esc(c.de)} • ${c.date.slice(8)}/${c.date.slice(5, 7)}</div></span></a>`).join("")}</div>` : ""}
       ${rappelsSync().map(t => `<div class="al r" onclick="synchro(false)"><b>🔄 ${esc(t)}</b></div>`).join("")}
       <div class="tuiles">
         <div class="tuile" onclick="soldeReel()"><div class="ti">💶</div><div class="small">Après prélèvements</div><div class="tv ${pv.dispo < 0 ? "neg" : ""}">${eur(pv.dispo)}</div>
@@ -563,7 +578,7 @@ const ECRANS = {
   },
   ia() {
     $("#m").innerHTML = `<div class="card"><div id="chat" class="chat"><div class="a">${IA.brief()}<br><br>Pose-moi une question ou dis-moi ce que tu as payé (ex : « 20 € gaz », « 12,50 Lidl »).</div>${(D.chat || []).slice(-30).map(m => m[0] === "u" ? `<div class="u"><span>${esc(m[1])}</span></div>` : `<div class="a">${esc(m[1])}</div>`).join("")}</div>
-      <div class="chips">${["Factures du mois prochain", "Je peux dépenser combien ?", "Je peux acheter un truc à 40 € ?", "Gaz et élec", "Prélèvements à venir", "Mes dettes", "Conseil", "Alertes"].map(c => `<button onclick="$('#q').value=this.textContent;demander()">${c}</button>`).join("")}</div>
+      <div class="chips">${["Mon solde", "Courrier important", "Loyer payé ?", "Factures du mois prochain", "Je peux dépenser combien ?", "Je peux acheter un truc à 40 € ?", "Gaz et élec", "Prélèvements à venir", "Mes dettes", "Conseil", "Alertes"].map(c => `<button onclick="$('#q').value=this.textContent;demander()">${c}</button>`).join("")}</div>
       <div class="row"><input id="q" placeholder="Écris ou parle…" onkeydown="if(event.key==='Enter')demander()"><button class="btn" style="width:auto" onclick="demander()">➤</button></div></div>`;
     $("#chat").scrollTop = 1e9;
   },
@@ -882,6 +897,11 @@ window.lireMails = async (silence) => {
   } catch (e) { if (!silence) alert("Lecture impossible : " + e); }
 };
 /* paiements Apple Pay (raccourci iPhone → script Google) */
+window.lireCourrier = async () => {
+  if (!D?.gmail?.url) return;
+  try { const r = await (await fetch(`${D.gmail.url}?t=${encodeURIComponent(D.gmail.token)}&a=courrier`)).json();
+    if (Array.isArray(r.courrier)) { D.courrier = r.courrier; if (ONGLET === "accueil" && !document.querySelector("input:focus")) rendre(); } } catch (e) {}
+};
 window.lireTx = async () => {
   if (!D.gmail?.url) return;
   try {
@@ -964,6 +984,13 @@ window.ajouterAppareil = async () => {
 const rappelsSync = () => { const r = [], j = D.solde_reel?.lien_jusque;
   if (!D.sync_le || Date.now() - new Date(D.sync_le) > 24 * 3600e3) r.push("Pas synchronisé depuis " + (D.sync_le ? new Date(D.sync_le).toLocaleString("fr-BE") : "toujours") + " — touche pour synchroniser");
   if (j) { const n = Math.ceil((new Date(j) - Date.now()) / 864e5); if (n <= 15) r.push(n < 0 ? "Lien bancaire expiré : sur le PC, lance  py enable_banque.py lier" : `Lien bancaire à renouveler dans ${n} jour(s) (py enable_banque.py lier sur le PC)`); }
+  if (D.solde_reel?.erreur) r.push("Lecture de la banque en panne : " + D.solde_reel.erreur);
+  const t = auj(), mois = iso(t).slice(0, 7), fdm = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+  const loyer = (D.ordres || []).find(o => /loyer/i.test(o.nom)) || {montant: 605};
+  if (t.getDate() >= 24 && !D.paiements.some(p => (p.cat === "Loyer" || /loyer|bryon/i.test(p.sujet)) && p.montant > 0 && p.date.slice(0, 7) === mois)) r.push(`Loyer ${eur(+loyer.montant)} à virer pour le 28 (virement manuel)`);
+  const ris = D.paiements.some(p => p.montant <= -Math.max(300, (+D.revenu || 0) * .5) && p.date.slice(0, 7) === mois && +p.date.slice(8) >= 15);
+  const le1 = (D.ordres || []).filter(o => +o.jour === 1).reduce((s, o) => s + +o.montant, 0);
+  if (t.getDate() >= fdm - 2 && !ris && D.revenu) r.push(`Revenu pas encore arrivé ce mois-ci${le1 ? ` : ${eur(le1)} d'ordres partent le 1er` : ""}`);
   return r; };
 const demanderLecture = () => { if (D && Date.now() - (+D.demande_lecture || 0) > 30 * 60000) D.demande_lecture = Date.now(); };
 window.ouvrir = async () => {
@@ -982,7 +1009,7 @@ window.ouvrir = async () => {
     D.paiements.forEach(p => { if (p.cat === "Abonnements" && /paypal|ebay/i.test(p.sujet)) p.cat = "Achats en ligne"; });
     if (!D.fix_beo_0812) { const mv = D.paiements.filter(p => p.id.startsWith("csv|beo|") && /EUR|Analyse/.test(p.sujet)).map(p => p.id); D.paiements = D.paiements.filter(p => !mv.includes(p.id)); D.supprimes = [...new Set([...(D.supprimes || []), ...mv])]; D.fix_beo_0812 = true; }
     if (dedoublonner() + appliquerDettes()) LS["data"] = JSON.stringify(await chiffrer(D, CLE));
-    await preparerSync(pin); demanderLecture(); synchro(); lireTx();
+    await preparerSync(pin); demanderLecture(); synchro(); lireTx(); lireCourrier();
     D.profil.prenom ? rendre() : formProfil(true);
     if (D.gmail?.url && (!D.mails_lus || Date.now() - new Date(D.mails_lus) > 3600e3)) lireMails(true);
   } catch {
