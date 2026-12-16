@@ -97,6 +97,9 @@ async function sauver() {
   LS["data"] = JSON.stringify(await chiffrer(D, CLE)); if (D.profil?.prenom) LS["nom"] = D.profil.prenom;
   clearTimeout(minSync); minSync = setTimeout(() => synchro(), 4000);
 }
+/* ne jamais redessiner l'écran pendant qu'on remplit un champ (sinon ce qui est tapé est perdu) */
+const saisieEnCours = () => !!document.querySelector("#m :is(input,textarea,select):focus, [style*='position:fixed']") ||
+  [...document.querySelectorAll("#m input, #m textarea, #m select")].some(e => e.type === "checkbox" || e.type === "radio" ? e.checked !== e.defaultChecked : e.tagName === "SELECT" ? [...e.options].some(o => o.selected !== o.defaultSelected) : e.value !== e.defaultValue);
 /* ================= Synchronisation PC <-> téléphone (via mon script Google, chiffrée) ================= */
 const CLES_SYNC = ["solde_reel", "ean", "idents", "demande_lecture", "lecture_le", "profil", "revenu", "jour_revenu", "ordres", "dettes", "limites", "energie", "epargne", "corrections", "docs", "telephones", "liens_perso", "rdv", "attentes"];
 let CLE_SYNC = null, minSync = null, enSync = false;
@@ -129,7 +132,7 @@ async function synchro(silence = true) {
     const doc = versDoc(); et.hash = Object.fromEntries(CLES_SYNC.map(k => [k, hsh(doc[k])])); doc.majk = et.majk;
     await fetch(D.gmail.url, {method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.stringify({t: D.gmail.token, blob: await chiffrer(doc, CLE_SYNC)})});
     D.sync_le = new Date().toISOString(); LS["data"] = JSON.stringify(await chiffrer(D, CLE));
-    if (!silence) alert("Synchronisé ✅"); if (CLE && !document.querySelector("input:focus")) rendre();
+    if (!silence) alert("Synchronisé ✅"); if (CLE && !saisieEnCours()) rendre();
   } catch (e) { if (!silence) alert("Synchro impossible : " + e); } finally { enSync = false; }
 }
 /* doublons : même montant, à 1 jour près, même magasin ou même catégorie, dont au moins un ajouté à la main / par mail.
@@ -921,7 +924,7 @@ window.lireMails = async (silence) => {
     D.mails_traites = D.mails_traites.slice(-500); const dbl = dedoublonner(); appliquerDettes();
     D.mails_lus = new Date().toISOString(); await sauver();
     if (!silence) alert(`${r.mails.length} mail(s) lus : ${n} paiement(s) et ${nr} recharge(s) ajoutés${dbl ? `, ${dbl} doublon(s) évité(s)` : ""}`);
-    if (CLE && !document.querySelector("input:focus")) rendre();
+    if (CLE && !saisieEnCours()) rendre();
   } catch (e) { if (!silence) alert("Lecture impossible : " + e); }
 };
 /* paiements Apple Pay (raccourci iPhone → script Google) */
@@ -945,7 +948,7 @@ window.lireMailApp = async id => {   // ouvre le mail dans l'appli ; Gmail le ma
 window.lireCourrier = async () => {
   if (!D?.gmail?.url) return;
   try { const r = await (await fetch(`${D.gmail.url}?t=${encodeURIComponent(D.gmail.token)}&a=courrier`)).json();
-    if (Array.isArray(r.courrier)) { D.courrier = r.courrier.filter(c => !c.relance); D.relances = r.courrier.filter(c => c.relance); if (ONGLET === "accueil" && !document.querySelector("input:focus")) rendre(); } } catch (e) {}
+    if (Array.isArray(r.courrier)) { D.courrier = r.courrier.filter(c => !c.relance); D.relances = r.courrier.filter(c => c.relance); if (ONGLET === "accueil" && !saisieEnCours()) rendre(); } } catch (e) {}
 };
 window.lireTx = async () => {
   if (!D.gmail?.url) return;
@@ -957,7 +960,7 @@ window.lireTx = async () => {
       const id = "pay|" + x.id; if (vus.has(id) || !v) continue;
       D.paiements.push({id, date: x.date, sujet: x.marchand || "Paiement carte", montant: Math.abs(v), cat: IA.categorie(x.marchand || ""), src: "applepay"}); n++;
     }
-    if (n) { dedoublonner(); await sauver(); if (CLE && !document.querySelector("input:focus")) rendre(); }
+    if (n) { dedoublonner(); await sauver(); if (CLE && !saisieEnCours()) rendre(); }
   } catch {}
 };
 window.validerMail = async (i, ok) => {
