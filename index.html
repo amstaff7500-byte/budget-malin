@@ -767,6 +767,11 @@ function formProfil(premier) {
       <button class="btn" style="background:var(--r)" onclick="if(confirm('Retirer ce profil de cet appareil ? (Il reste sur tes autres appareils s\'il est synchronisé.)'))retirerProfil()">Tout effacer</button></div>`}${premier ? "</main>" : ""}`;
 }
 /* ================= Actions ================= */
+/* redessiner sans faire remonter la page : on garde la position si on reste sur le même onglet */
+{ const _rendre = rendre; let dernier = null;
+  rendre = function () { const meme = dernier === ONGLET, y = scrollY, els = [...document.querySelectorAll("#m, #m .chat, main")].map(e => e.scrollTop);
+    _rendre.apply(this, arguments); dernier = ONGLET;
+    if (meme) { scrollTo(0, y); document.querySelectorAll("#m, #m .chat, main").forEach((e, i) => { if (els[i] != null) e.scrollTop = els[i]; }); } }; }
 window.fin = async (msg) => { await sauver(); rendre(); };
 window.verrouiller = () => { CLE = null; D = null; ecranPin(); };
 window.enregProfil = async premier => {
