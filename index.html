@@ -188,7 +188,7 @@ let minuteur, cacheLe = 0; const verrouAuto = () => { clearTimeout(minuteur); mi
 document.addEventListener("visibilitychange", () => {   // verrou seulement après 5 min passées hors de l'appli
   if (document.hidden) cacheLe = Date.now();
   else if (CLE && cacheLe && Date.now() - cacheLe > 5 * 60000) { CLE = null; D = null; ecranPin(); }
-  else if (CLE) { verrouAuto(); lireMails(true); lireTx(); synchro(); }
+  else if (CLE) { verrouAuto(); lireMails(true); lireTx(); demanderLecture(); synchro(); }
 });
 
 /* ================= Profils sur cet appareil ================= */
@@ -542,6 +542,7 @@ const ECRANS = {
       ${rdvProches().map(x => `<div class="al r" onclick="ONGLET='rdv';rendre()"><b>📅 ${rdvQuand(x)} : ${esc(x.quoi)}</b>${x.lieu ? "<br>" + esc(x.lieu) : ""}${x.notes ? "<br>" + esc(x.notes) : ""}</div>`).join("")}
       ${(D.attentes || []).filter(a => !a.fait && (auj() - new Date(a.depuis + "T12:00")) / 864e5 >= 10).map(a => `<div class="al" onclick="ONGLET='rdv';rendre()"><b>⏳ Pas de réponse de ${esc(a.qui)}</b><br>${esc(a.quoi)} – à relancer</div>`).join("")}
       ${graves.map(([a, b]) => `<div class="al r"><b>⚠️ ${esc(a)}</b><br>${esc(b)}</div>`).join("")}
+      ${rappelsSync().map(t => `<div class="al r" onclick="synchro(false)"><b>🔄 ${esc(t)}</b></div>`).join("")}
       <div class="tuiles">
         <div class="tuile" onclick="soldeReel()"><div class="ti">💶</div><div class="small">Après prélèvements</div><div class="tv ${pv.dispo < 0 ? "neg" : ""}">${eur(pv.dispo)}</div>
           <div class="small">${D.solde_reel ? `compte ${eur(+D.solde_reel.montant)} le ${D.solde_reel.date.slice(8)}/${D.solde_reel.date.slice(5, 7)}` : "👉 touche pour entrer ton solde"}</div></div>
@@ -959,6 +960,12 @@ window.ajouterAppareil = async () => {
   try { await navigator.share({title: "Budget Malin", text: "Mon lien d'appareil Budget Malin (ne pas partager) : " + l}); }
   catch { try { await navigator.clipboard.writeText(l); alert("Lien copié ✅\nOuvre-le sur ton autre appareil, puis entre ton code.\nNe le partage avec personne."); } catch { prompt("Copie ce lien :", l); } }
 };
+/* Rappels de synchro + demande de lecture automatique de la banque (faite par le serveur) */
+const rappelsSync = () => { const r = [], j = D.solde_reel?.lien_jusque;
+  if (!D.sync_le || Date.now() - new Date(D.sync_le) > 24 * 3600e3) r.push("Pas synchronisé depuis " + (D.sync_le ? new Date(D.sync_le).toLocaleString("fr-BE") : "toujours") + " — touche pour synchroniser");
+  if (j) { const n = Math.ceil((new Date(j) - Date.now()) / 864e5); if (n <= 15) r.push(n < 0 ? "Lien bancaire expiré : sur le PC, lance  py enable_banque.py lier" : `Lien bancaire à renouveler dans ${n} jour(s) (py enable_banque.py lier sur le PC)`); }
+  return r; };
+const demanderLecture = () => { if (D && Date.now() - (+D.demande_lecture || 0) > 30 * 60000) D.demande_lecture = Date.now(); };
 window.ouvrir = async () => {
   const pin = $("#pin").value;
   if (!LS["data"]) {
@@ -975,7 +982,7 @@ window.ouvrir = async () => {
     D.paiements.forEach(p => { if (p.cat === "Abonnements" && /paypal|ebay/i.test(p.sujet)) p.cat = "Achats en ligne"; });
     if (!D.fix_beo_0812) { const mv = D.paiements.filter(p => p.id.startsWith("csv|beo|") && /EUR|Analyse/.test(p.sujet)).map(p => p.id); D.paiements = D.paiements.filter(p => !mv.includes(p.id)); D.supprimes = [...new Set([...(D.supprimes || []), ...mv])]; D.fix_beo_0812 = true; }
     if (dedoublonner() + appliquerDettes()) LS["data"] = JSON.stringify(await chiffrer(D, CLE));
-    await preparerSync(pin); synchro(); lireTx();
+    await preparerSync(pin); demanderLecture(); synchro(); lireTx();
     D.profil.prenom ? rendre() : formProfil(true);
     if (D.gmail?.url && (!D.mails_lus || Date.now() - new Date(D.mails_lus) > 3600e3)) lireMails(true);
   } catch {
